@@ -1,0 +1,4 @@
+.mcp.json
+.krewkal/*
+!.krewkal/policy.yml
+tasks/*.local.md
