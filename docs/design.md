@@ -1,6 +1,7 @@
 # proofchip_core: M1 design
 
-Status: design only. No RTL existed when this was written, and nothing here has been proved.
+Status: implemented in `rtl/proofchip_core.v`. The gate `contracts/run-proofs.sh` passes 44/44 checks on this RTL, but one of them, `pc_bwd`, passes vacuously.
+The proofs are bounded and leave gaps: see section 8, section 10 and [proofs.md](proofs.md). The independent review is in [review-m1.md](review-m1.md).
 Statements about riscv-formal come from reading its sources at the pinned commit c992aa6.
 
 ## 1. Summary
@@ -190,18 +191,14 @@ Liveness arithmetic: the trigger is a retirement in cycle 10. FETCH and EXEC the
 
 With the frozen `checks.cfg`, the generator is configured for 44 checks: 37 `insn_*` plus `reg`, `pc_fwd`, `pc_bwd`, `liveness`, `unique`, `causal` and `cover`.
 
-### Blocker: the gate cannot pass as frozen
+### Current result
 
-`checks.cfg` sets a depth for `cover` but has no `[cover]` section. At commit c992aa6, `genchecks.py` then stops with `KeyError: 'cover'` before it writes the makefile. `run-proofs.sh` uses `set -e`, so it exits non-zero for any RTL. The crash was reproduced by running the pinned generator on the frozen `checks.cfg`.
+44/44 PASS on the RTL from commit b999bc7. [proofs.md](proofs.md) records the tool versions, the assumptions, the vacuity and mutation tests, and how to reproduce the result. Any change to `rtl/` or `proofs/wrapper.sv` makes it out of date, and the gate must be run again.
 
-Only the owner can fix this. Suggested addition to `contracts/checks.cfg`, the same statement picorv32 and nerv use (not tested with our config):
+- `pc_bwd` is vacuous for this core. It needs instruction N+1 to retire before instruction N, which never happens here. `pc_fwd` checks the same link between consecutive PCs and is not vacuous.
+- The gate does not detect a wrong fetch address, a SYSTEM or illegal instruction that executes, or a FENCE that traps. The reviewer's extra checks in `tests/review/` cover these, but they are not part of the gate or CI.
 
-```
-[cover]
-always @* if (!reset) cover (channel[0].cnt_insns == 2);
-```
-
-Removing the `cover` depth line should also avoid the crash, but it drops a useful check against a core that never retires. Until this is fixed, individual checks can be run for diagnosis, but those results are not a gate pass and must not be reported as one.
+History: the gate could not run at first, because `checks.cfg` had a `cover` depth but no `[cover]` section. Commit c9fad9b added the section.
 
 ## 9. Work split
 
@@ -220,8 +217,8 @@ Proof engineer, `proofs/wrapper.sv`:
 
 ## 10. Known limits
 
-- The proofs are bounded model checks from reset (20 to 30 cycles), not unbounded proofs.
-- Not covered by any configured check: illegal-instruction trapping (`ill` has no depth), FENCE, ECALL, EBREAK, CSR trapping, reserved encodings, and agreement between RVFI and the actual memory ports (`bus_*`). The `insn_*` checks do cover misaligned-access and misaligned-jump traps. Review and simulation should cover the rest.
+- The gate's proofs are bounded model checks from reset (15 to 30 cycles), not unbounded proofs.
+- Not covered by any configured check: illegal-instruction trapping (`ill` has no depth), FENCE, ECALL, EBREAK, CSR trapping, reserved encodings, and agreement between RVFI and the actual memory ports (`bus_*`). The `insn_*` checks do cover misaligned-access and misaligned-jump traps. The rest is covered outside the gate, by `sim/tb_core.v` (directed tests) and by the reviewer's checks in `tests/review/`.
 - Handshake rule 2 (stable requests) is not checked by riscv-formal either.
 - `rvfi_mode` and `rvfi_ixl` are not checked by the configured checks.
 - No interrupts, trap handler, bus-error input or byte read enables. A device with read side effects sees whole-word reads.
