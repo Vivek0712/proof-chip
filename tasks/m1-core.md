@@ -2,7 +2,7 @@
 krewkal:
   version: 1
   scope:
-    write: ["rtl/**", "proofs/**", "docs/**", "tests/**", "sim/**", "build/**"]
+    write: ["rtl/**", "proofs/**", "docs/**", "tests/**", "sim/**"]
   egress: ["github.com", "api.github.com", "*.githubusercontent.com"]
   channels: ["board"]
   caps:
