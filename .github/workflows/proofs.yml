@@ -1,0 +1,25 @@
+# Required check for main: every riscv-formal check for rtl/ must PASS (contracts/run-proofs.sh).
+name: proofs
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: YosysHQ/setup-oss-cad-suite@v3
+      - name: Prove the core against RV32I
+        run: contracts/run-proofs.sh "$(nproc)" bitwuzla
+      - name: Proof status
+        if: always()
+        run: cat build/proof-status.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-status
+          path: build/proof-status.txt
