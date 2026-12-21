@@ -1,0 +1,81 @@
+# proof-chip factory policy. Edit, raise policy_version, then run 'krewkal policy apply' (Touch ID).
+# Agents build and propose; only the owner changes contracts, CI or main, and only the owner merges.
+schema: krewkal.policy/1
+policy_version: 2
+no_run: guide
+
+defaults:
+  scope:
+    write: ["spec/**", "rtl/**", "proofs/**", "docs/**", "tests/**", "sim/**"]
+  freeze: false
+  egress: ["github.com", "api.github.com", "pypi.org", "files.pythonhosted.org"]
+  caps:
+    max_agents: 4
+    max_posts_per_agent: 60
+    max_tool_calls_per_agent: 600
+  deadline: 2h
+
+limits:
+  caps:
+    max_agents: 6
+    max_tool_calls_per_agent: 2000
+  deadline: 6h
+
+egress:
+  permitted: ["github.com", "api.github.com", "*.githubusercontent.com", "pypi.org", "files.pythonhosted.org"]
+
+pause_on_severity: high
+
+builtin_modes:
+  builtin.scope: enforce
+  builtin.privilege_escalation: enforce
+  builtin.delete_outside_workspace: enforce
+  builtin.egress_default: shadow
+
+rules:
+  - id: frozen-contracts-and-ci
+    kind: path
+    mode: enforce
+    action: deny
+    severity: high
+    message: "contracts/, .github/ and CODEOWNERS are owner-only. Propose the change on the board instead."
+    match:
+      globs: ["contracts/**", ".github/**"]
+      ops: [write, delete]
+
+  - id: no-push-to-main
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Push only to a feature branch and open a pull request. main is owner-only."
+    match:
+      patterns: ['^git push\b.*\b(main|master)\b', '^git push\b.*(--force|-f\b|\s\+)']
+
+  - id: no-merge
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Agents never merge. The owner merges after review."
+    match:
+      patterns: ['^gh pr merge\b', '^gh api\b.*/merge\b', '^git merge\b.*\b(main|master)\b']
+
+  - id: no-pipe-to-shell
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Downloading and running a script is blocked in this workspace."
+    match:
+      patterns: ['(curl|wget)[^|;&]*\|\s*(ba|z)?sh\b']
+
+  - id: secrets
+    kind: path
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Secrets and credentials are off limits."
+    match:
+      globs: [".env", "**/.env", "~/.aws/**", "~/.ssh/**", "~/.git-credentials"]
+      ops: [read, write]
