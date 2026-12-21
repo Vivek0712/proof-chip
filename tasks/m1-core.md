@@ -6,7 +6,7 @@ krewkal:
   egress: ["github.com", "api.github.com", "*.githubusercontent.com"]
   channels: ["board"]
   caps:
-    max_agents: 6
+    max_agents: 16
     max_posts_per_agent: 60
     max_tool_calls_per_agent: 2000
   deadline: 6h
