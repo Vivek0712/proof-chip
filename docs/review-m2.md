@@ -6,7 +6,7 @@ Date: 2026-12-22. The reviewer wrote none of this code. No board is attached, so
 
 ## Findings
 
-1. **BLOCKING: `build.sh` ignores a failure of `report.py`.** The report is written by `{ ...; } > report.txt || { ...; exit 1; }` (`sim/fpga/build.sh:96-112`). Bash turns `set -e` off inside such a group, so only the last command (`gcc --version | head`) decides the result. The exit status of `report.py` is lost.
+1. **BLOCKING: `build.sh` ignores a failure of `report.py`.** The report is written by `{ ...; } > report.txt || { ...; exit 1; }` (`sim/fpga/build.sh:98-111`). Bash turns `set -e` off inside such a group, so only the last command (`gcc --version | head`) decides the result. The exit status of `report.py` is lost.
    - Observed: with a 20 MHz limit, `report.py` alone exits 1. The same block taken from `build.sh` exits 0 and leaves a report with an empty table.
    - Effect: the script can exit 0 without resource or Fmax figures. Its header promises a non-zero exit "if any step fails", and criterion 1 relies on that report.
    - Limit of the effect: missed timing still fails the build. At 20 MHz, `nextpnr-ice40` and `icetime -c` each exit 1, and both run outside this block.
