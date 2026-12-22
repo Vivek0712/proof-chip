@@ -1,7 +1,7 @@
 # proof-chip factory policy. Edit, raise policy_version, then run 'krewkal policy apply' (Touch ID).
 # Agents build and propose; only the owner changes contracts, CI or main, and only the owner merges.
 schema: krewkal.policy/1
-policy_version: 2
+policy_version: 3
 no_run: guide
 
 defaults:
@@ -10,14 +10,14 @@ defaults:
   freeze: false
   egress: ["github.com", "api.github.com", "pypi.org", "files.pythonhosted.org"]
   caps:
-    max_agents: 4
+    max_agents: 16
     max_posts_per_agent: 60
     max_tool_calls_per_agent: 600
   deadline: 2h
 
 limits:
   caps:
-    max_agents: 6
+    max_agents: 16
     max_tool_calls_per_agent: 2000
   deadline: 6h
 
