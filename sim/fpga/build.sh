@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 programs="fib sort primes"        # demo programs
-tests="bus trap"                  # hardware tests, sim/fpga/test_NAME.c
+tests="bus trap done"                  # hardware tests, sim/fpga/test_NAME.c
 mhz=12
 seed=1
 out=build/fpga
@@ -95,18 +95,27 @@ printf '%s\n' $programs $tests |
     xargs -P "$jobs" -n 1 bash -euo pipefail -c 'implement "$1"' _
 cp "$out/fib.bin" "$out/proofchip.bin"
 
+# report.py runs on its own, so that its failure stops the build. Inside
+# `{ ...; } || ...` bash would ignore set -e and lose it.
+# shellcheck disable=SC2086
+if ! python3 sim/fpga/report.py "$out" "$mhz" $programs $tests > "$out/figures.txt"; then
+    cat "$out/figures.txt"
+    echo "error: no valid resource and timing figures" >&2
+    exit 1
+fi
 {
     echo "proofchip_icebreaker on iCE40 UP5K (SG48), constraint $mhz MHz, nextpnr seed $seed"
     echo "From synthesis, place and route and static timing. Not measured on a board."
     echo
-    # shellcheck disable=SC2086
-    python3 sim/fpga/report.py "$out" "$mhz" $programs $tests
+    cat "$out/figures.txt"
     echo
     echo "LUT4, FF and carry count netlist cells. Fmax is the maximum clock frequency."
-    echo "bus and trap are hardware tests, see run-gatesim.sh."
+    echo "bus, trap and done are hardware tests, see run-gatesim.sh."
     echo
     yosys -V
     nextpnr-ice40 --version 2>&1
     "${cross}gcc" --version | head -n 1
-} > "$out/report.txt" || { cat "$out/report.txt"; exit 1; }
+} > "$out/report.partial"
+# The report gets its final name only when it is complete.
+mv "$out/report.partial" "$out/report.txt"
 cat "$out/report.txt"

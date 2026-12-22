@@ -2,7 +2,8 @@
 // checks the UART text and the LEDs. The same file tests the RTL, the
 // synthesised netlist and the routed netlist. Use sim/fpga/run-gatesim.sh.
 //
-//   +prog=NAME       fib, sort, primes, or the hardware tests bus and trap
+//   +prog=NAME       fib, sort, primes, or the hardware tests bus, trap
+//                    and done
 //   +corrupt=N       optional: make expected character N wrong (0 = first), to
 //                    show that the check can fail
 //
@@ -65,6 +66,7 @@ module tb_fpga;
                     want = {"trap next", CRLF};
                     want_fault = 1;
                 end
+                "done":   want = {"done set, still running", CRLF};
                 default: begin
                     $display("FPGA FAIL: unknown +prog=%0s", prog);
                     $finish;
@@ -91,11 +93,13 @@ module tb_fpga;
     reg [7:0] text [0:MAX_TEXT-1];
     reg [7:0] ch;
     integer   len = 0, b;
+    real      first_start;                        // first start bit of this run
 
     initial begin
         wait (armed);
         forever begin
             @(negedge tx);
+            if (len == 0) first_start = $realtime;
             #(BIT_NS / 2) if (tx !== 1'b0) begin
                 errors = errors + 1; $display("FAIL false start bit at %0t", $time);
             end
@@ -126,6 +130,7 @@ module tb_fpga;
     // ------------------------------------------------------------------
     real    start;
     integer bad;
+    real    power_on_delay, button_delay;         // reset released to first bit
 
     task check_run;
         input integer number;
@@ -174,6 +179,7 @@ module tb_fpga;
         repeat (4) @(negedge clk);
         armed = 1;
         check_run(1);
+        power_on_delay = first_start;             // the clock starts at time 0
 
         // Press the button, off the clock edge. The program must start again
         // and print the same text, although the RAM is not reloaded.
@@ -184,7 +190,18 @@ module tb_fpga;
         end
         len   = 0;
         btn_n = 1;
+        button_delay = $realtime;
         check_run(2);
+        button_delay = first_start - button_delay;
+
+        // Both runs execute the same program, so the difference is the power-on
+        // reset: 256 cycles, less the few cycles of the button synchroniser.
+        if (power_on_delay - button_delay < 250 * 2 * HALF_CLK_NS ||
+            power_on_delay - button_delay > 260 * 2 * HALF_CLK_NS) begin
+            errors = errors + 1;
+            $display("FAIL power-on reset: %0.1f cycles longer than a button reset, want about 254",
+                     (power_on_delay - button_delay) / (2 * HALF_CLK_NS));
+        end
 
         if (errors == 0 && !output_error) $display("FPGA PASS");
         else $display("FPGA FAIL");

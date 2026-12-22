@@ -55,7 +55,7 @@ UP5K totals: 5280 LUTs, 30 block RAMs of 4 Kbit, 4 SPRAMs of 32 KiB.
 
 Yosys puts the register file in 4 block RAMs, although the RTL reads it asynchronously. It merges the read address with the `insn_q` flip-flops and adds forwarding logic. This matters for equivalence (section 10).
 
-Fmax has not been measured. The path to watch starts at the register-file block RAM, runs through the `ea` adder and the bus mux, and ends at the memory address. The budget at 12 MHz is 83.3 ns.
+This table is the estimate made before the build; the actual figures are in section 12.1. The path to watch starts at the register-file block RAM, runs through the `ea` adder and the bus mux, and ends at the memory address. The budget at 12 MHz is 83.3 ns.
 
 ## 4. Memory map
 
@@ -247,7 +247,7 @@ Order:
 - These are static timing estimates for one placement seed, not measurements on a board.
 - The homebrew nextpnr prints an empty version string, so the report has none.
 
-Synthesis options: `synth_ice40 -device u`, with the attribute `keep_hierarchy` on `proofchip_core` only. This replaces the `-noflatten` proposal in section 10: the core stays a separate module in the netlist that is placed, and the rest is flattened. The `proofchip_core` module is identical in all five netlists.
+Synthesis options: `synth_ice40 -device u`, with the attribute `keep_hierarchy` on `proofchip_core` only. This replaces the `-noflatten` proposal in section 10: the core stays a separate module in the netlist that is placed, and the rest is flattened. The `proofchip_core` module is identical in all six netlists.
 
 ### 12.2 Simulation
 
@@ -260,11 +260,15 @@ Synthesis options: `synth_ice40 -device u`, with the attribute `keep_hierarchy` 
 | primes | pass | pass | pass | 100 |
 | bus (hardware test) | pass | pass | pass | 15 |
 | trap (hardware test) | pass | pass | pass | 11 |
+| done (hardware test) | pass | pass | pass | 25 |
 | fib, one expected character wrong | fails, as intended | fails, as intended | fails, as intended | |
 
 - Each run includes a button press and a second, identical output.
 - `sim/fpga/test_bus.c` is an addition to the design. It checks byte lanes, register read-back, dropped UART writes and unmapped addresses, and expects the red LED. It also sets an LED pattern, which checks the order of LED1 to LED5.
 - `sim/fpga/test_trap.c` is an addition too. It executes an illegal instruction before `DONE` and expects the red LED.
+- `sim/fpga/test_done.c` sets `DONE` and then keeps printing. The green LED must stay off until the core halts.
+- The testbench checks the length of the power-on reset by comparing the time to the first UART bit after power-on with the time after a button press.
+- In both netlist simulations `TX` is low before the first clock edge, because the flip-flops start at 0. That is less than one 83 ns cycle, against a bit time of 8.7 us, so a receiver should ignore it. The testbench starts checking after four cycles.
 - The routed netlist is the `icebox_vlog` output for the same `.asc` file that is packed into the bitstream. `sim/fpga/fix_ports.py` rewrites its port list, because Icarus rejects the original form. The logic is not changed.
 
 Not simulated: a fetch from outside RAM, a button press while a program is running, and any delays.
@@ -315,7 +319,7 @@ The core module extracted from the JSON files of all five builds is byte-identic
 ## 13. Known limits
 
 - No hardware run. Pins, LED polarity, UART link and power-up behaviour are untested on a board.
-- Netlist simulation is directed testing with three programs and no delays.
+- Netlist simulation is directed testing with three programs, three hardware tests and no delays.
 - The SoC logic outside the core is simulated, not proved.
 - 8 KiB for code, data and stack, with no memory protection. A stray write can corrupt the program or the `.data` load image until the FPGA is configured again.
 - Transmit only: no UART receive, interrupts, timer or program loading at run time.

@@ -41,7 +41,7 @@ run() {
                         sim/fpga/tb_fpga.v "$out/$prog.synth.v" "$cells" ;;
             routed) iverilog -g2012 -DICE40_U -o "$exe" \
                         sim/fpga/tb_fpga.v "$out/$prog.routed.v" "$cells" ;;
-        esac
+        esac &&
         vvp -n "$exe" "+prog=$prog" ${corrupt:+"+corrupt=$corrupt"}
     } > "$log" 2>&1 || echo "FPGA FAIL: a command failed" >> "$log"
 
@@ -63,7 +63,7 @@ if [ "$jobs" -lt 1 ]; then jobs=1; elif [ "$jobs" -gt 8 ]; then jobs=8; fi
 
 list=
 for design in rtl synth routed; do
-    for prog in fib sort primes bus trap; do list+="$design $prog"$'\n'; done
+    for prog in fib sort primes bus trap done; do list+="$design $prog"$'\n'; done
     list+="$design fib 7"$'\n'
 done
 
