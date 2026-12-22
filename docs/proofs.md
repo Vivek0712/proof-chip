@@ -18,6 +18,8 @@ No check failed on this RTL, so there are no RTL findings from the gate.
 
 **One of the 44 passes is empty: `pc_bwd`.** See below.
 
+**M3 re-run:** 44/44 PASS again (exit 0, 34 s) on 2026-12-23, branch f2-aws at a18cbb5, same tools. `rtl/proofchip_core.v` is unchanged: SHA-256 `dd1e3738a31e39dbe099fe804b0e2930b64cf4a1a50d5c61d20a5ca5405d40d1`. The gate reads only `rtl/*.v`, so it says nothing about `rtl/f2/`.
+
 ## Assumptions in the wrapper
 
 - `imem_ready`, `imem_rdata`, `dmem_ready` and `dmem_rdata` are free in every cycle. This covers any memory contents and any ready timing.
@@ -84,3 +86,7 @@ python3 proofs/sanity.py mutate
 ## Netlist equivalence (M2)
 
 `proofs/equiv/run-equiv.sh` proves the iCE40 netlist of the core equivalent to the RTL. It is not part of the gate. Results, assumptions and limits are in [fpga.md](fpga.md), section 12.3.
+
+## AXI4-Lite slave of the F2 design (M3)
+
+`proofs/f2/run-axil.sh --negative` checks `rtl/f2/f2_axil_slave.v`. It is not part of the gate. Results, assumptions and limits are in [f2.md](f2.md), section "Formal checks of the AXI slave".
