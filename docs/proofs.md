@@ -80,3 +80,7 @@ contracts/run-proofs.sh 8 bitwuzla   # the gate; results in build/proof-status.t
 python3 proofs/sanity.py cover       # needs the gate's generated checks
 python3 proofs/sanity.py mutate
 ```
+
+## Netlist equivalence (M2)
+
+`proofs/equiv/run-equiv.sh` proves the iCE40 netlist of the core equivalent to the RTL. It is not part of the gate. Results, assumptions and limits are in [fpga.md](fpga.md), section 12.3.

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Proves an iCE40 gate netlist of proofchip_core equivalent to rtl/proofchip_core.v.
-# What the result means, and what it does not cover: docs/fpga.md, "Equivalence".
+# What the result means, and what it does not cover: docs/fpga.md, section 12.3.
 #
 # Usage: proofs/equiv/run-equiv.sh [options]
 #   (no options)          synthesise the core alone with synth_ice40, then prove it
-#   --netlist FILE        prove this Verilog netlist instead of synthesising
+#   --netlist FILE        prove this netlist (.json as read by nextpnr, or .v)
+#                         instead of synthesising
 #   --module NAME         the core's module name in FILE (default proofchip_core)
 #   --negative            also check that deliberately broken netlists are rejected
 #   --out DIR             work directory (default sim/build/equiv/run)
@@ -42,8 +43,15 @@ if [ -z "$NETLIST" ]; then
   ORIGIN="standalone synth_ice40 of the core"
 else
   [ -s "$NETLIST" ] || die "netlist $NETLIST is missing or empty"
-  NETLIST="$(cd "$(dirname "$NETLIST")" && pwd)/$(basename "$NETLIST")"
-  ORIGIN="given netlist"
+  ORIGIN="module $MODULE of $NETLIST"
+  # Take only the core, and work on a copy: build.sh recreates build/fpga/.
+  case "$NETLIST" in
+    *.json) read_cmd="read_json" ;;
+    *)      read_cmd="read_verilog" ;;
+  esac
+  run_yosys "$OUT/extract.log" "$read_cmd $NETLIST; select -assert-any $MODULE/c:*; select $MODULE
+    write_verilog -noattr -selected $OUT/core_given.v"
+  NETLIST="$OUT/core_given.v"
 fi
 
 # --- 2. Proof models ----------------------------------------------------------
@@ -115,8 +123,9 @@ EOF
 }
 
 echo "RTL      $(shasum -a 256 "$RTL")"
-echo "netlist  $(shasum -a 256 "$NETLIST")  ($ORIGIN, module $MODULE)"
-echo "tools    $(yosys -V | cut -c1-24), $(sby --version), $SOLVER"
+echo "netlist  $(shasum -a 256 "$NETLIST")"
+echo "         from $ORIGIN"
+echo "tools    $(yosys -V | cut -d'(' -f1), $(sby --version), $SOLVER"
 
 # The checks do not depend on each other. Each writes its result to OUT/NAME.result.
 negative() {   # negative MUTATION

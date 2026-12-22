@@ -271,7 +271,46 @@ Not simulated: a fetch from outside RAM, a button press while a program is runni
 
 ### 12.3 Equivalence and gate re-run
 
-To be filled in by the prover.
+**The placed `proofchip_core` netlist is proved equivalent to `rtl/proofchip_core.v`: every output matches in every cycle after the first clock edge, for all inputs and with no depth limit**, under assumptions A1 to A3 below.
+
+```
+proofs/equiv/run-equiv.sh --netlist build/fpga/fib.json --negative   # the placed netlist
+proofs/equiv/run-equiv.sh --negative                                 # standalone synthesis, needs no build
+```
+
+| Netlist of `proofchip_core` | Proof | Cover | Broken copies rejected |
+|---|---|---|---|
+| `build/fpga/fib.json`, the file nextpnr places | PASS | PASS | 11 of 11 |
+| `build/fpga/fib.synth.v`, the file that is simulated | PASS | PASS | not run |
+| Standalone `synth_ice40` of the core | PASS | PASS | 11 of 11 |
+
+The core module extracted from the JSON files of all five builds is byte-identical, so the first row holds for each of them.
+
+**Method.** `proofs/equiv/miter.sv` drives the RTL and the netlist with the same free inputs. SBY proves it by 2-induction with Bitwuzla. The netlist uses the Yosys iCE40 cell models (`cells_sim.v`). No memory is a black box: the RTL register file and the 4 register-file block RAMs are both expanded to flip-flops. The proof compares:
+
+- all 7 outputs, also when the matching `valid` is low;
+- `state`, `pc_q` and `insn_q`;
+- registers x1 to x31 against both block RAM copies (one per read port). Yosys stores each 16-bit half in bit-reversed order, and the script maps this.
+
+**Assumptions**, all about the first cycle. After it, every input is free, including `rst`.
+
+| | Assumption | Why it is acceptable |
+|---|---|---|
+| A1 | `rst` is high at the first clock edge | The board top holds reset for at least 256 cycles after configuration (section 6). |
+| A2 | `insn_q` powers up equal on both sides | The RTL leaves it open, so this only selects one of its allowed start values. |
+| A3 | x1 to x31 power up equal in the RTL and in both block RAM copies | The RTL side is as in A2. That the two copies agree is a real assumption. It fits the placed design: in each of the five `.asc` files exactly 4 of the 20 block RAMs are initialised to all zeros. The other 16 hold the program image, whose fill pattern is not zero. |
+
+**Can the check fail?** The cover run reaches a second fetch, a load, a word store, a byte store, a trap, a backward jump, and a store of a value written to x5 earlier. Each of the 11 broken copies gives a counterexample from reset: 8 inverted LUTs, a block RAM that loses writes, a wrong read address bit, and a dead forwarding flip-flop. These 11 are a sample, not a measure of coverage.
+
+**Not covered:**
+
+- the SoC and board top around the core, and the hierarchy boundary between them;
+- place and route, the bitstream, timing and the device. The routed netlist is only simulated (section 12.2);
+- block RAM behaviour that the cell model leaves out, such as reads shortly after configuration;
+- errors shared by both sides: Yosys reads the RTL for both synthesis and proof, and its cell models are trusted;
+- whether the RTL is correct. That is the job of the gate below, with the limits listed in [proofs.md](proofs.md).
+
+**Gate re-run.** `contracts/run-proofs.sh 8 bitwuzla` reports **44/44 PASS** (2026-12-22). `rtl/proofchip_core.v` is unchanged since M1 (SHA-256 `dd1e3738a31e...`). The gate checks the RTL, not the netlist, and its results are bounded.
 
 ## 13. Known limits
 
