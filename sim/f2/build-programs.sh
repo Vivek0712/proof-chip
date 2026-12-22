@@ -42,6 +42,6 @@ build test_mmio sim/f2/test_mmio.S
 } > "$out/symbols.txt"
 
 if [ "${1:-}" = --update-svh ]; then
-    python3 sim/f2/mkimage.py "$out/fib.bin" rtl/f2/verif/tests/fib_image.svh \
+    python3 sim/f2/mkimage.py "$out/fib.bin" rtl/f2/verif/fib_image.svh \
         --svh fib "$(symbol fib fib)" "$(symbol fib _halt)"
 fi

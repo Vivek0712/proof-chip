@@ -26,13 +26,16 @@ fi
 # Every design/ file except headers goes into the simulation file list, and
 # only its top level goes into the build. So: flat, and RTL only.
 cp "$repo"/rtl/f2/*.sv "$repo"/rtl/f2/*.v "$repo"/rtl/f2/*.vh "$repo"/rtl/proofchip_core.v "$cl/design/"
-cp "$repo"/rtl/f2/verif/tests/* "$cl/verif/tests/"
+cp "$repo"/rtl/f2/verif/*.sv "$repo"/rtl/f2/verif/*.svh "$cl/verif/tests/"
 cp "$repo"/rtl/f2/verif/scripts/Makefile.tests "$cl/verif/scripts/"
 
 for f in build/scripts/synth_cl_proofchip.tcl verif/scripts/Makefile verif/scripts/top.xsim.f \
          design/cl_proofchip.sv design/proofchip_core.v verif/tests/cl_proofchip_base_test.sv; do
     [ -f "$cl/$f" ] || { echo "error: $cl/$f is missing" >&2; exit 1; }
 done
+# The template has a test of the same name that checks nothing and passes.
+cmp "$repo/rtl/f2/verif/cl_proofchip_base_test.sv" "$cl/verif/tests/cl_proofchip_base_test.sv" ||
+    { echo "error: the HDK directory does not have this repository's test" >&2; exit 1; }
 if grep -rl CL_TEMPLATE "$cl/build/scripts" "$cl/verif/scripts"; then
     echo "error: the files above still name CL_TEMPLATE" >&2
     exit 1

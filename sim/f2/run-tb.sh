@@ -13,7 +13,7 @@ done
 sim/f2/build-programs.sh
 out=sim/f2/build
 
-iverilog -g2012 -Wall -Wno-timescale -Irtl/f2/verif/tests -s tb_cl -o "$out/tb_cl" \
+iverilog -g2012 -Wall -Wno-timescale -Irtl/f2/verif -s tb_cl -o "$out/tb_cl" \
     sim/f2/tb_cl.sv rtl/f2/proofchip_f2.v rtl/f2/f2_axil_slave.v rtl/f2/f2_ram.v \
     rtl/proofchip_core.v
 

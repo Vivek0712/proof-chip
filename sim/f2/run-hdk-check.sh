@@ -26,10 +26,10 @@ sed 's/!tb\./!stub_top.tb./' "$hdk/common/verif/include/common_base_test.svh" \
     > "$out/hdk_inc/common_base_test.svh"
 
 verilator --binary --timing -j 2 -sv -Wno-fatal -Wno-lint -Wno-TIMESCALEMOD \
-    -I"$shell/interfaces" -Irtl/f2 -Irtl/f2/verif/tests -I"$out/hdk_inc" \
+    -I"$shell/interfaces" -Irtl/f2 -Irtl/f2/verif -I"$out/hdk_inc" \
     --Mdir "$out/hdk_obj" -o hdk_test --top-module stub_top \
     "$hdk/common/verif/tb/sv/tb_type_defines_pkg.sv" "${rtl[@]}" \
-    sim/f2/hdk_stub/tb.sv rtl/f2/verif/tests/cl_proofchip_base_test.sv \
+    sim/f2/hdk_stub/tb.sv rtl/f2/verif/cl_proofchip_base_test.sv \
     > "$out/hdk_build.log" 2>&1 || { cat "$out/hdk_build.log" >&2; exit 1; }
 "$out/hdk_obj/hdk_test" | tee "$out/hdk_test.log"
 grep -qF '*** TEST PASSED ***' "$out/hdk_test.log"

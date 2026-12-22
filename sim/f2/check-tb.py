@@ -54,7 +54,7 @@ def main():
             with open(paths[-1], "w") as f:
                 f.write(source[k].replace(old, new) if k == where else source[k])
         exe = "%s/%02d" % (OUT, n)
-        subprocess.run(["iverilog", "-g2012", "-Irtl/f2/verif/tests", "-s", "tb_cl", "-o", exe,
+        subprocess.run(["iverilog", "-g2012", "-Irtl/f2/verif", "-s", "tb_cl", "-o", exe,
                         "sim/f2/tb_cl.sv", *paths, "rtl/proofchip_core.v"], check=True)
         log = subprocess.run(["vvp", "-n", exe, *args], capture_output=True, text=True).stdout
         lines = log.splitlines()
