@@ -1,6 +1,6 @@
 # proofchip_soc: M2 FPGA design
 
-Status: **design only**. No SoC RTL, bitstream, gate-level run or equivalence result exists yet. Section 12 is reserved for measured results.
+Status: the SoC, bitstreams and gate-level simulations exist; measured results are in section 12. Sections 1 to 11 are the design.
 No board is attached to this project. Nothing here is a hardware result.
 
 Target: Lattice iCE40 UP5K (SG48) on the iCEBreaker, open-source flow (Yosys, nextpnr-ice40, icestorm). The core is `rtl/proofchip_core.v`, unchanged; its ports are in [design.md](design.md) section 3.
@@ -234,12 +234,44 @@ Order:
 
 ## 12. Results
 
-Not measured yet. To be filled in from script output:
+### 12.1 Build
 
-- resource use and Fmax, per program (builder)
-- simulation results for the RTL, synthesised and routed designs (builder)
-- equivalence result, its scope and assumptions (prover)
-- gate re-run (prover)
+`sim/fpga/build.sh` exits 0. From `build/fpga/report.txt` (Yosys 0.72, nextpnr seed 1, constraint 12 MHz):
+
+| LUT4 | FF | Carry | Block RAM | SPRAM | Logic cells placed | Fmax, nextpnr | Fmax, icetime |
+|---|---|---|---|---|---|---|---|
+| 1572 | 147 | 279 | 20 of 30 | 0 of 4 | 1693 of 5280 (32 %) | 16.48 MHz | 16.34 MHz |
+
+- The figures are the same for all programs, because only the block RAM contents differ.
+- Timing is met at 12 MHz: the slowest path takes 61.2 ns of the 83.3 ns period (icetime).
+- These are static timing estimates for one placement seed, not measurements on a board.
+- The homebrew nextpnr prints an empty version string, so the report has none.
+
+Synthesis options: `synth_ice40 -device u`, with the attribute `keep_hierarchy` on `proofchip_core` only. This replaces the `-noflatten` proposal in section 10: the core stays a separate module in the netlist that is placed, and the rest is flattened. The `proofchip_core` module is identical in all five netlists.
+
+### 12.2 Simulation
+
+`sim/fpga/run-gatesim.sh` exits 0. It runs `build.sh` first and takes about 100 s in total. `--no-build` reuses the existing build.
+
+| Program | RTL | Synthesised | Routed | UART characters |
+|---|---|---|---|---|
+| fib | pass | pass | pass | 15 |
+| sort | pass | pass | pass | 58 |
+| primes | pass | pass | pass | 100 |
+| bus (hardware test) | pass | pass | pass | 15 |
+| trap (hardware test) | pass | pass | pass | 11 |
+| fib, one expected character wrong | fails, as intended | fails, as intended | fails, as intended | |
+
+- Each run includes a button press and a second, identical output.
+- `sim/fpga/test_bus.c` is an addition to the design. It checks byte lanes, register read-back, dropped UART writes and unmapped addresses, and expects the red LED. It also sets an LED pattern, which checks the order of LED1 to LED5.
+- `sim/fpga/test_trap.c` is an addition too. It executes an illegal instruction before `DONE` and expects the red LED.
+- The routed netlist is the `icebox_vlog` output for the same `.asc` file that is packed into the bitstream. `sim/fpga/fix_ports.py` rewrites its port list, because Icarus rejects the original form. The logic is not changed.
+
+Not simulated: a fetch from outside RAM, a button press while a program is running, and any delays.
+
+### 12.3 Equivalence and gate re-run
+
+To be filled in by the prover.
 
 ## 13. Known limits
 
