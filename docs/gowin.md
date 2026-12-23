@@ -205,8 +205,61 @@ Order: `port` gets the board top and `build.sh` working first; the feasibility r
 To be filled in by the builders.
 
 ### 11.1 Build (`port`)
+
+Run on the Mac on 2026-12-23 with Yosys 0.72, nextpnr-himbaechel 0.11.1 and apicula 0.36 (Homebrew), riscv64-elf-gcc 16.2.0. No board: every figure below comes from the tools, not from hardware.
+
+Files: `rtl/gowin/proofchip_tangnano4k.v` (board top: power-on reset, KEY1 synchroniser, `proofchip_soc` with `UART_DIVIDER = 234`), `rtl/gowin/led_report.v` (section 6), `rtl/gowin/tangnano4k.cst` (section 5 pin table, sources in its comments), and in `sim/gowin/`: `build.sh`, `report.py`, `suite.c`, `crt0.S`, `expected.h`. No `rtl/fpga/` module needed a Gowin variant; `soc_ram`, `uart_tx` and `proofchip_soc` are read unchanged.
+
+Firmware. `suite.c` calls the unchanged `sim/programs/{fib,sort,primes}.c` and `sim/fpga/report_*.c`. Their symbols are renamed at compile time (`-Dmain=fib_main`, `-Dreport=report_fib`, and `-Dout=sort_out` / `-Dout=primes_out`, because `sort.c` and `primes.c` both define `out[]`). It checks each return value and output array against `expected.h` (fib also checks all 20 stored values, not only the checksum), prints `suite PASS` or `suite FAIL <name>`, and returns the code that `crt0.S` writes to `LEDS` before `DONE`. The image is 1800 bytes and is built with the M2 `link.ld` and `mkimage.py`. Two extra images are built for the negative tests: `suite_break2` (`-DSUITE_BREAK=2`, so it prints `suite FAIL sort` and sets code 2) and `suite_trap` (`-DSUITE_TRAP`: it prints `suite PASS` and then executes an illegal instruction, which gives `fault`).
+
+Synthesis, as run by `build.sh`:
+
+```
+read_verilog rtl/proofchip_core.v rtl/fpga/uart_tx.v rtl/gowin/led_report.v
+read_verilog -defer rtl/fpga/soc_ram.v rtl/fpga/proofchip_soc.v
+read_verilog -defer rtl/gowin/proofchip_tangnano4k.v
+hierarchy -check -top proofchip_tangnano4k -chparam IMAGE "sim/build/gowin/suite.hex" -chparam UNIT_LOG2 22
+setattr -mod -set keep_hierarchy 1 proofchip_core
+synth_gowin -nolutram -top proofchip_tangnano4k -json sim/build/gowin/proofchip.json
+check -assert
+```
+
+Then `nextpnr-himbaechel --device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=rtl/gowin/tangnano4k.cst --freq 27 --seed 1 --write proofchip.pnr.json --report proofchip.report.json` (no `--timing-allow-fail`) and `gowin_pack -d GW1NS-4 --mspi_as_gpio`.
+
+Outputs in `sim/build/gowin/`: `proofchip.fs` (the bitstream to load), `proofchip.json` (synthesis netlist that nextpnr places), `proofchip.synth.v`, `proofchip.pnr.json` (routed netlist), `proofchip.report.json`, `proofchip.pnr.log`, `proofchip.stat.json`, `report.txt`; the same set for `suite_break2` and `suite_trap` (built with `UNIT_LOG2 = 12`, for simulation only). `build.sh --no-variants` builds only `proofchip`. The whole build takes about 1.5 minutes.
+
+| Item | Result |
+|---|---|
+| `build.sh` | exit 0 |
+| Utilisation (nextpnr, placed) | LUT4 2737/4608 (59 %), DFF 180/3456 (5 %), ALU 370/3456 (11 %), MUX2_LUT5 963/2304 (42 %), BSRAM 6/10 (60 %: 4 `SPX9` RAM, 2 `SDPX9B` register file), IOB 4/124 |
+| Routed Fmax, PC6/I5 (slowest grade), constraint 27 MHz | 37.39 MHz seed 1 (the shipped build), 39.23 MHz seed 2, 38.73 MHz seed 3. Margin at seed 1: 38 %. |
+| Critical path (seed 1) | from the register-file BSRAM output `soc.core.regs.1.0.DO2` through the forwarding mux LUTs; 6.57 ns logic, 20.18 ns routing |
+| Clock | 27 MHz straight from the oscillator, no PLL (the routed Fmax allows it) |
+| `proofchip.fs` sha256 | `0b1428e95b5ab759b5cb1c39197a6b65334f1655a5826c8e169b0e517c5b15bf` (1.77 MB) |
+| Determinism | A separate nextpnr run with seed 1 on the same `proofchip.json`, packed again, gave the same sha256. |
+| CST check | Every port is constrained: nextpnr itself stops with `Unconstrained IO` if one is not (checked with a misspelt CST name). A CST name that matches no port is only an Info line in nextpnr, so `build.sh` fails on `Cell <name> not found` for any name in the CST. |
+| Initial values | `por_count`, `key_n_sync` map to `DFF`/`DFFE` (INIT 0) and `rst` to `DFFS` (INIT 1), so reset is held from configuration. That the chip powers these flip-flops up to their INIT values is trusted, not checked. |
+
+RTL smoke test (port, throwaway testbench under `sim/build/smoke/`, not committed; the gate-level testbench is `prover`'s, section 11.4): iverilog of the board top with `UNIT_LOG2 = 16`. `suite.hex` printed the exact section 8.2 text plus `suite PASS`, and the LED pin went lit 4T, dark 4T, then stayed lit (pin low, `LED_ACTIVE_LOW = 1`). `suite_break2.hex` printed `suite FAIL sort` and the LED repeated 2 pulses of 1T, then 7T dark (the last pulse's dark T plus the 6T pause). `suite_trap.hex` gave 4 pulses. The suite finishes about 0.4 M cycles (16 ms) after reset, well inside the 8T lamp test (1.24 s at 27 MHz).
+
 ### 11.2 Equivalence and gate (`prover`)
 ### 11.3 Board run script (`port`)
+
+`sim/gowin/board-run.sh [--fs FILE] [--flash] [--uart DEVICE] [--seconds N] [--check-capture FILE]`:
+
+1. Detect: `openFPGALoader -b tangnano4k --detect`. It must print the GW1NSR-4C IDCODE `0x0100981b` (openFPGALoader v1.2.0 `src/part.hpp` line 449, source O1). A different IDCODE stops the script before any load.
+2. Load: SRAM by default (`--write-sram`), lost at power-off. The SPI flash is written only with `--flash`.
+3. Report: with `--uart DEVICE` the serial port is opened (115200 8N1, raw) before the load and read for `--seconds` (default 5) after it. The capture is saved in `sim/build/gowin/board-uart.txt` and must equal the script's own copy of the expected text (section 8.2 plus `suite PASS`, CR LF line ends) byte for byte. The only tolerance: leading `0x00`/`0xff` bytes, which pin 47 (an MSPI pin during configuration) may produce before the design drives it; they are counted and printed. Without `--uart`, the script prints the LED table of section 6 in words. `--check-capture FILE` compares a saved capture without a board.
+
+Exit status: 0 loaded and UART matched (or no `--uart`: read the LED), 1 usage, missing tool or bitstream, wrong IDCODE or failed load, 2 no board, 3 UART text differs.
+
+Tested today (2026-12-23), with no board attached:
+
+- `sim/gowin/board-run.sh` with the real openFPGALoader 1.2.0: exit 2, printing openFPGALoader's `unable to open ftdi device: -3 (device not found)` and `board-run: NO BOARD: no Tang Nano 4K was found on USB ... Nothing was loaded.`
+- `sim/gowin/test-board-run.sh`: 23 of 23 cases PASS. It runs the real no-board case (also with `--flash`), then a stand-in `openFPGALoader` (a shell script first on `PATH`) that has no device, a wrong IDCODE, a GW1NSR-4C that loads, or a failing load. It checks that no load is tried without the right device, that SRAM is the default and flash is written only with `--flash`. It runs the UART path end to end with a pseudo-terminal in place of the adapter (the right text passes, `suite FAIL sort` gives exit 3), and checks the comparison against a wrong digit, a missing CR LF, an extra byte, a leading printable byte, LF-only line ends and an empty capture (all exit 3), and the leading-glitch tolerance (exit 0).
+- The UART text from the RTL smoke simulation of `suite.hex` (captured by the testbench) passes `--check-capture`; that of `suite_break2.hex` fails with exit 3.
+
+Not tested, because they need the board: that openFPGALoader finds the BL702 as `tangnano4k`, the SRAM load itself, the real serial path (`stty` on a USB-serial device), the LED polarity and the header position of pin 47. Whether the BL702 gives the FPGA a UART is still open (F6); if a second serial device appears when the board is plugged in, try it with `--uart`.
 ### 11.4 Gate-level simulation (`prover`)
 
 ## 12. Known limits
