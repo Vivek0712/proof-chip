@@ -1,0 +1,149 @@
+//! Runs the proved interpreter `rvc::machine::step` on many programs. proofs/rattle-rv/xcheck uses it.
+//!
+//! Each input line is a program: n, pc, x1 to x31 and 256 memory words, as 8 hexadecimal digits each. Each
+//! output line is the state after n steps: pc, x1 to x31 and the memory. This crate is proved safe, and has
+//! no contracts.
+
+#![targets("x86_64-linux")]
+
+use rvc::machine::{Machine, Outcome, step};
+use std::io::{self, Errno};
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+const MESSAGES: u32 = 2;
+
+const DONE: u8 = 0;
+const BAD_INPUT: u8 = 1;
+const IO_FAILED: u8 = 2;
+const TRAPPED: u8 = 3;
+
+const REGISTERS: usize = 32;
+const MEMORY: usize = 256;
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(text) = read_input() else {
+        return fail(b"xstep: cannot read standard input\n", IO_FAILED);
+    };
+    let mut rest = text.as_slice();
+    let mut out = Vec::new();
+    while rest.len() > 0 {
+        let Some((count, mut machine, after)) = program(rest) else {
+            return fail(b"xstep: a line is not 289 words of 8 hexadecimal digits\n", BAD_INPUT);
+        };
+        rest = after;
+        let mut left = count;
+        while left > 0 {
+            match step(&mut machine) {
+                Outcome::Next => {}
+                Outcome::Stop => return fail(b"xstep: an instruction trapped or is unknown\n", TRAPPED),
+                Outcome::Outside => return fail(b"xstep: a store left the memory\n", TRAPPED),
+            }
+            left -= 1;
+        }
+        print(&mut out, &machine);
+    }
+    match write_all(OUTPUT, &out) {
+        Ok(()) => DONE,
+        Err(_) => fail(b"xstep: cannot write standard output\n", IO_FAILED),
+    }
+}
+
+/// The step count, the machine, and the lines that follow
+fn program(text: &[u8]) -> Option<(u32, Machine, &[u8])> {
+    let (count, text) = word(text, b' ')?;
+    let (pc, mut text) = word(text, b' ')?;
+    let mut regs = [0; 32];
+    let mut r = 1;
+    while r < REGISTERS {
+        let (value, rest) = word(text, b' ')?;
+        regs[r] = value;
+        text = rest;
+        r += 1;
+    }
+    let mut mem = Vec::new();
+    while mem.len() < MEMORY {
+        let end = if mem.len() + 1 == MEMORY { b'\n' } else { b' ' };
+        let (value, rest) = word(text, end)?;
+        mem.push(value);
+        text = rest;
+    }
+    Some((count, Machine { pc, regs, mem }, text))
+}
+
+/// Eight digits and the byte `end`
+fn word(text: &[u8], end: u8) -> Option<(u32, &[u8])> {
+    if text.len() < 9 || text[8] != end {
+        return None;
+    }
+    let mut value = 0u32;
+    let mut i = 0;
+    while i < 8 {
+        value = value.wrapping_mul(16).wrapping_add(digit(text[i])? as u32);
+        i += 1;
+    }
+    Some((value, &text[9..]))
+}
+
+fn digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
+}
+
+fn print(out: &mut Vec<u8>, machine: &Machine) {
+    push_word(out, machine.pc);
+    let mut r = 1;
+    while r < REGISTERS {
+        out.push(b' ');
+        push_word(out, machine.regs[r]);
+        r += 1;
+    }
+    for &value in &machine.mem {
+        out.push(b' ');
+        push_word(out, value);
+    }
+    out.push(b'\n');
+}
+
+fn push_word(out: &mut Vec<u8>, word: u32) {
+    let digits = b"0123456789abcdef";
+    let mut left = 8u32;
+    while left > 0 {
+        left -= 1;
+        let digit = word.wrapping_shr(left.wrapping_mul(4)) % 16;
+        out.push(digits[digit as usize]);
+    }
+}
+
+#[unconfined]
+fn fail(message: &[u8], status: u8) -> u8 {
+    let _ = write_all(MESSAGES, message);
+    status
+}
+
+#[unconfined]
+fn read_input() -> Result<Vec<u8>, Errno> {
+    let mut text = Vec::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let count = io::read(INPUT, &mut buffer)?;
+        if count == 0 {
+            return Ok(text);
+        }
+        text.extend_from_slice(&buffer[..count]);
+    }
+}
+
+/// A write may take only some of the bytes.
+#[unconfined]
+fn write_all(file: u32, mut bytes: &[u8]) -> Result<(), Errno> {
+    while bytes.len() > 0 {
+        let written = io::write(file, bytes)?;
+        bytes = &bytes[written..];
+    }
+    Ok(())
+}

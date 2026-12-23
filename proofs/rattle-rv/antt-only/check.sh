@@ -15,6 +15,6 @@ add() {   # add FILE: rename the crate's modules to this project's
   sed -E 's/Rattle\.rvc\.(specs|crate\.proofs)\./demo./g; s/Rattle\.rvc\.types/demo.Types/g' "$1" > "$T/src/$(basename "$1")"
   echo "pub mod $(basename "$1" .antt)" >> "$T/src/Lib.antt"
 }
-add antt-only/Types.antt; add specs/RV32I.antt; add specs/Compile.antt; add antt-only/Check.antt
+add antt-only/Types.antt; add specs/RV32I.antt; add specs/Compile.antt; add specs/Interpret.antt; add antt-only/Check.antt
 for p in "$@"; do add "proofs/$p.antt"; done
 "$ANTT" check ${FLAGS:---no-cache} "$T/src"

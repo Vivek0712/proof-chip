@@ -1,0 +1,251 @@
+//! An interpreter for the RV32I subset, proved equal to the step function of `specs/RV32I.antt`.
+
+use crate::expr::shift_signed;
+use core::marker::Model;
+
+ghost { use Rattle.rvc.specs.RV32I as rv };
+ghost { from Rattle.rvc.specs.Interpret use StoresBeyond, InRange, view };
+
+/// `mem[i]` is the word at byte address `4 * i`.
+#[derive(Drop)]
+pub struct Machine {
+    pub pc: u32,
+    pub regs: [u32; 32],
+    pub mem: Vec<u32>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Outcome {
+    /// One instruction ran.
+    Next,
+    /// The model has no next state: a trap, or an instruction outside the subset.
+    Stop,
+    /// The instruction stores to a word that `mem` doesn't have.
+    Outside,
+}
+
+#[derive(Clone, Copy)]
+pub enum Op {
+    Add,
+    Sub,
+    Sll,
+    Slt,
+    Sltu,
+    Xor,
+    Srl,
+    Sra,
+    Or,
+    And,
+}
+
+impl Model for Op {
+    ghost Value = { rv.Op };
+    ghost Add = { rv.ADD };
+    ghost Sub = { rv.SUB };
+    ghost Sll = { rv.SLL };
+    ghost Slt = { rv.SLT };
+    ghost Sltu = { rv.SLTU };
+    ghost Xor = { rv.XOR };
+    ghost Srl = { rv.SRL };
+    ghost Sra = { rv.SRA };
+    ghost Or = { rv.OR };
+    ghost And = { rv.AND };
+}
+
+/// Fields as in the model: `rd` or `rs2` first, then `rs1`, then the immediate or `rs2`.
+#[derive(Clone, Copy)]
+pub enum Insn {
+    Lui(u32, u32),
+    Addi(u32, u32, u32),
+    Lw(u32, u32, u32),
+    Sw(u32, u32, u32),
+    Alu(Op, u32, u32, u32),
+}
+
+impl Model for Insn {
+    ghost Value = { rv.Insn };
+    ghost Lui = { rv.LUI };
+    ghost Addi = { rv.ADDI };
+    ghost Lw = { rv.LW };
+    ghost Sw = { rv.SW };
+    ghost Alu = { rv.ALU };
+}
+
+#[total]
+pub fn step(m: &mut Machine) -> Outcome
+    ensures next { result ≡ types.Next → rv.step (view m.old) ≡ Some (view m.new) }
+    ensures stop { result ≡ types.Stop → (rv.step (view m.old) ≡ None) × (m.new ≡ m.old) }
+    ensures outside { result ≡ types.Outside → StoresBeyond m.old × (m.new ≡ m.old) }
+{
+    if m.pc % 4 != 0 {
+        return Outcome::Stop;
+    }
+    let word = load(&m.mem, m.pc / 4);
+    match decode(word) {
+        None => Outcome::Stop,
+        Some(insn) => execute(m, insn),
+    }
+}
+
+/// Words that `mem` doesn't have read as 0.
+#[total]
+fn load(mem: &[u32], index: u32) -> u32
+    ensures { result ≡ rv.word (get_or mem.now index 0) }
+{
+    let index = index as usize;
+    if index < mem.len() { mem[index] } else { 0 }
+}
+
+#[total]
+fn read(regs: &[u32; 32], r: u32) -> u32
+    ensures { result ≡ cond (eqb r 0) 0 (rv.word (get_or regs.now r 0)) }
+{
+    if r == 0 || r >= 32 {
+        return 0;
+    }
+    regs[r as usize]
+}
+
+#[total]
+fn decode(w: u32) -> Option<Insn>
+    ensures is { result ≡ rv.decode w }
+    ensures in_range { (i : rv.Insn) → result ≡ Some i → InRange i }
+{
+    let opcode = w % 128;
+    let rd = w / 128 % 32;
+    let funct3 = w / 4096 % 8;
+    let rs1 = w / 0x8000 % 32;
+    let rs2 = w / 0x10_0000 % 32;
+    let funct7 = w / 0x200_0000 % 128;
+    let imm = w / 0x10_0000 % 4096;
+    if opcode == 0x37 {
+        return Some(Insn::Lui(rd, w / 4096 % 0x10_0000));
+    }
+    if opcode == 0x13 && funct3 == 0 {
+        return Some(Insn::Addi(rd, rs1, imm));
+    }
+    if opcode == 0x03 && funct3 == 2 {
+        return Some(Insn::Lw(rd, rs1, imm));
+    }
+    if opcode == 0x23 && funct3 == 2 {
+        return Some(Insn::Sw(rs2, rs1, funct7 * 32 + rd));
+    }
+    if opcode == 0x33 {
+        return match operation(funct7, funct3) {
+            None => None,
+            Some(op) => Some(Insn::Alu(op, rd, rs1, rs2)),
+        };
+    }
+    None
+}
+
+#[total]
+fn operation(funct7: u32, funct3: u32) -> Option<Op>
+    requires { funct3 < 8 }
+    ensures { result ≡ rv.op_of funct7 funct3 }
+{
+    if funct7 == 0 {
+        return Some(match funct3 {
+            0 => Op::Add,
+            1 => Op::Sll,
+            2 => Op::Slt,
+            3 => Op::Sltu,
+            4 => Op::Xor,
+            5 => Op::Srl,
+            6 => Op::Or,
+            _ => Op::And,
+        });
+    }
+    if funct7 == 32 {
+        if funct3 == 0 {
+            return Some(Op::Sub);
+        }
+        if funct3 == 5 {
+            return Some(Op::Sra);
+        }
+    }
+    None
+}
+
+#[total]
+fn alu(op: Op, x: u32, y: u32) -> u32
+    ensures { result ≡ rv.alu op x y }
+{
+    match op {
+        Op::Add => x.wrapping_add(y),
+        Op::Sub => x.wrapping_sub(y),
+        Op::Sll => x.wrapping_shl(y),
+        Op::Slt => if x.wrapping_add(0x8000_0000) < y.wrapping_add(0x8000_0000) { 1 } else { 0 },
+        Op::Sltu => if x < y { 1 } else { 0 },
+        Op::Xor => x ^ y,
+        Op::Srl => x.wrapping_shr(y),
+        Op::Sra => shift_signed(x, y % 32),
+        Op::Or => x | y,
+        Op::And => x & y,
+    }
+}
+
+#[total]
+fn sign_extend(imm: u32) -> u32
+    requires { imm < 4096 }
+    ensures { result ≡ rv.sext12 imm }
+{
+    if imm < 2048 { imm } else { imm + 0xFFFF_F000 }
+}
+
+#[total]
+fn execute(m: &mut Machine, insn: Insn) -> Outcome
+    requires { InRange insn }
+    ensures next { result ≡ types.Next → rv.exec insn (view m.old) ≡ Some (view m.new) }
+    ensures stop { result ≡ types.Stop → (rv.exec insn (view m.old) ≡ None) × (m.new ≡ m.old) }
+    ensures outside {
+        result ≡ types.Outside
+        → (t : rv.State) × (rv.exec insn (view m.old) ≡ Some t)
+          × (i : ℕ) × (v : ℕ) × (length m.old.mem ≤ i) × (t.mem ≡ rv.update (view m.old).mem i v)
+          × (m.new ≡ m.old)
+    }
+{
+    match insn {
+        Insn::Lui(rd, imm) => write(m, rd, imm.wrapping_shl(12)),
+        Insn::Addi(rd, rs1, imm) => {
+            let value = read(&m.regs, rs1).wrapping_add(sign_extend(imm));
+            write(m, rd, value)
+        }
+        Insn::Alu(op, rd, rs1, rs2) => {
+            let value = alu(op, read(&m.regs, rs1), read(&m.regs, rs2));
+            write(m, rd, value)
+        }
+        Insn::Lw(rd, rs1, imm) => {
+            let at = read(&m.regs, rs1).wrapping_add(sign_extend(imm));
+            if at % 4 != 0 {
+                return Outcome::Stop;
+            }
+            let value = load(&m.mem, at / 4);
+            write(m, rd, value)
+        }
+        Insn::Sw(rs2, rs1, imm) => {
+            let at = read(&m.regs, rs1).wrapping_add(sign_extend(imm));
+            if at % 4 != 0 {
+                return Outcome::Stop;
+            }
+            let index = (at / 4) as usize;
+            if index >= m.mem.len() {
+                return Outcome::Outside;
+            }
+            let value = read(&m.regs, rs2);
+            m.mem[index] = value;
+            m.pc = m.pc.wrapping_add(4);
+            Outcome::Next
+        }
+    }
+}
+
+#[total]
+fn write(m: &mut Machine, rd: u32, value: u32) -> Outcome
+    requires { rd < 32 }
+    ensures { (result ≡ types.Next) × (view m.new ≡ rv.write (view m.old) rd value) }
+{
+    m.regs[rd as usize] = value;
+    m.pc = m.pc.wrapping_add(4);
+    Outcome::Next
+}

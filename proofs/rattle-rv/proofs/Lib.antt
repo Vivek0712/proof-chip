@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+-- About the specifications alone: they cite no goal, and antt-only/check.sh checks them too.
+pub mod Machine
+pub mod Gen
+pub mod Step
+pub mod Words
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)

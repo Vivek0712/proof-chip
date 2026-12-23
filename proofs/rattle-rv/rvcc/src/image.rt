@@ -1,0 +1,43 @@
+//! The memory image: one 32-bit word in hexadecimal on each line, from address 0. See docs/m4.md, section 5.
+
+/// `lui sp, 0x10`, then `j 0x800`
+const PROLOGUE: [u32; 2] = [0x0001_0137, 0x7FC0_006F];
+
+/// `lui t0, 0x10000`, `sw a0, 16(t0)`, `addi t1, x0, 1`, `sw t1, 12(t0)`, `ebreak`
+const EPILOGUE: [u32; 5] = [0x1000_02B7, 0x00A2_A823, 0x0010_0313, 0x0062_A623, 0x0010_0073];
+
+/// Word indices: the inputs are at byte address 0x400, and the code at 0x800.
+const INPUTS: usize = 0x100;
+const CODE: usize = 0x200;
+
+pub fn image(code: &[u32], inputs: &[u32]) -> Vec<u8> {
+    let mut words = Vec::new();
+    words.extend_from_slice(&PROLOGUE);
+    while words.len() < INPUTS {
+        words.push(0);
+    }
+    words.extend_from_slice(inputs);
+    while words.len() < CODE {
+        words.push(0);
+    }
+    words.extend_from_slice(code);
+    words.extend_from_slice(&EPILOGUE);
+
+    let mut out = Vec::new();
+    for &word in &words {
+        push_hex(&mut out, word);
+    }
+    out
+}
+
+/// Eight digits and a line feed
+pub fn push_hex(out: &mut Vec<u8>, word: u32) {
+    let digits = b"0123456789abcdef";
+    let mut left = 8u32;
+    while left > 0 {
+        left -= 1;
+        let digit = word.wrapping_shr(left.wrapping_mul(4)) % 16;
+        out.push(digits[digit as usize]);
+    }
+    out.push(b'\n');
+}

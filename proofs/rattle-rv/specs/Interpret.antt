@@ -1,0 +1,30 @@
+-- How the interpreter's machine stands for a state of the model.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.rvc.specs.RV32I use ADDI, ALU, Insn, LUI, LW, SW, State, step, update
+from Rattle.rvc.types use machine-Machine as Machine
+from native.List use get_or, length
+from std.List use List
+from std.Option use some as Some
+from std.Path use ◌≡◌
+
+-- Words that `mem` doesn't have are 0.
+abbrev pub view : Machine → State
+view m = record { pc = m.pc; regs = λ r. get_or m.regs r 0; mem = λ i. get_or m.mem i 0 }
+
+-- The model's next step is a store to a word that `mem` doesn't have.
+abbrev pub StoresBeyond : Machine → Type 0
+StoresBeyond m =
+    (t : State) × (step (view m) ≡ Some t)
+    × (i : ℕ) × (v : ℕ) × (length m.mem ≤ i) × (t.mem ≡ update (view m).mem i v)
+
+-- The fields that a decoded instruction has: registers below 32, and 12-bit immediates.
+abbrev pub InRange : Insn → Type 0
+InRange (LUI d _) = d < 32
+InRange (ADDI d _ imm) = (d < 32) × (imm < 4096)
+InRange (LW d _ imm) = (d < 32) × (imm < 4096)
+InRange (SW _ _ imm) = imm < 4096
+InRange (ALU _ d _ _) = d < 32
+
+-- Inputs from a list; the ones that it doesn't have are 0. `rvcc --eval` uses this.
+abbrev pub listed : List ℕ → ℕ → ℕ
+listed xs i = get_or xs i 0

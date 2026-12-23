@@ -1,0 +1,33 @@
+-- The words that `emit` computes are those of `gen`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.specs.Compile use enc_i, enc_r, gen
+from Rattle.rvc.types use Bin, Const, Var, expr-Expr as Expr
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub lui-word : (n d : ℕ)
+    → (n + 2048) % 2 ^ 32 / 4096 * 4096 + (10 + d) * 128 + 0x37
+      ≡ (n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12 + (10 + d) * 2 ^ 7 + 0x37
+lui-word n d = omega
+
+pub addi-word : (n d : ℕ)
+    → n % 4096 * 0x100000 + (10 + d) * 0x8000 + (10 + d) * 128 + 0x13
+      ≡ enc_i (n % 2 ^ 12) (10 + d) 0 (10 + d) 0x13
+addi-word n d = omega
+
+pub lw-word : (i d : ℕ) → i < 256
+    → (0x400 + 4 * i) * 0x100000 + 2 * 4096 + (10 + d) * 128 + 0x03
+      ≡ enc_i (0x400 + 4 * (i % 256)) 0 2 (10 + d) 0x03
+lw-word i d h = omega
+
+pub r-word : (f7 b a f3 d : ℕ)
+    → f7 * 0x2000000 + b * 0x100000 + a * 0x8000 + f3 * 4096 + d * 128 + 0x33 ≡ enc_r f7 b a f3 d
+r-word f7 b a f3 d = omega
+
+-- Two appends, and three
+pub two-pushed : (xs : List ℕ) (x y : ℕ) → (xs ++ [ x ]) ++ [ y ] ≡ xs ++ [ x, y ]
+two-pushed xs x y = append_assoc xs [ x ] [ y ]
+
+pub three-parts : (xs ys zs : List ℕ) (w : ℕ) → ((xs ++ ys) ++ zs) ++ [ w ] ≡ xs ++ ((ys ++ zs) ++ [ w ])
+three-parts xs ys zs w =
+    ap (λ l. l ++ [ w ]) (append_assoc xs ys zs) ∙ append_assoc xs (ys ++ zs) [ w ]
