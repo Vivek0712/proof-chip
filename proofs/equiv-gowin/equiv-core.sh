@@ -168,6 +168,16 @@ negative() {   # negative MUTATION
     local what; what=$(grep -o 'Assert failed in miter: [^ ]*' "$log" | head -1 | sed 's/.*: //')
     local at; at=$(grep -o 'Checking assertions in step [0-9]*' "$log" | tail -1 | grep -o '[0-9]*$')
     echo "FAIL counterexample from reset at step ${at:-?}, assertion ${what:-?}" > "$OUT/neg_$1.result"
+  elif [ "$r" = PASS ]; then
+    # No counterexample within the bound. Either the change is deeper, or it does
+    # not change behaviour at all (an equivalent mutant: cells are picked by
+    # position, so this can happen). Decide with the same unbounded proof as P1.
+    local p; p=$(run_sby "neg_$1_prove" "$OUT/neg_$1.il" prove "$DEPTH")
+    if [ "$p" = PASS ]; then
+      echo "EQUIVALENT mutant: proven equal to the RTL by $DEPTH-induction, so it is not a broken netlist" > "$OUT/neg_$1.result"
+    else
+      echo "NOT REJECTED within depth $NEGDEPTH, and not proven equivalent ($p)" > "$OUT/neg_$1.result"
+    fi
   else
     echo "$r" > "$OUT/neg_$1.result"
   fi
@@ -187,11 +197,15 @@ result() { cat "$OUT/$1.result" 2>/dev/null || echo MISSING; }
 bad=0
 r=$(result prove); echo "equivalence ($DEPTH-induction, unbounded): $r"; [ "$r" = PASS ] || bad=1
 r=$(result cover); echo "cover (the proof is not vacuous, 7 targets): $r"; [ "$r" = PASS ] || bad=1
-n=0
+n=0 eq=0
 for m in $MUTATIONS; do
   r=$(result "neg_$m"); echo "broken netlist $m: $r (rejection expected)"
-  case "$r" in FAIL*) n=$((n+1)) ;; *) bad=1 ;; esac
+  case "$r" in FAIL*) n=$((n+1)) ;; EQUIVALENT*) eq=$((eq+1)) ;; *) bad=1 ;; esac
 done
-[ "$NEGATIVE" = 0 ] || echo "broken netlists rejected: $n of $(echo $MUTATIONS | wc -w)"
+if [ "$NEGATIVE" = 1 ]; then
+  echo "broken netlists rejected: $n of $(echo $MUTATIONS | wc -w) ($eq proven equivalent, so not broken)"
+  # Every mutant that changes behaviour must be rejected, and at least 10 must.
+  [ "$n" -ge 10 ] || { echo "fewer than 10 broken netlists rejected"; bad=1; }
+fi
 [ "$bad" = 0 ] || die "see the .out files in $OUT"
 echo "equiv: PASS"
