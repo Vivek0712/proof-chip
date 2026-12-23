@@ -52,11 +52,12 @@ fi
 # 2. Stand-in loader.
 cat > "$dir/bin/openFPGALoader" <<'EOF'
 #!/usr/bin/env bash
-# Stand-in for tests only. FAKE_MODE: nodevice, wrongid, ok, loadfail.
+# Stand-in for tests only. FAKE_MODE: nodevice, usbperm, wrongid, ok, loadfail.
 echo "$*" >> "$FAKE_ARGS"
 case "$*" in *--detect*)
     case "$FAKE_MODE" in
         nodevice) echo "unable to open ftdi device: -3 (device not found)"; exit 1 ;;
+        usbperm)  echo "unable to open ftdi device: -8 (inappropriate permissions on device!)"; exit 1 ;;
         wrongid)  printf 'index 0:\n\tidcode 0x1100381b\n\tmanufacturer Gowin\n'; exit 0 ;;
         *)        printf 'index 0:\n\tidcode 0x100981b\n\tmanufacturer Gowin\n\tfamily GW1NSR\n\tmodel  GW1NSR-4C\n'; exit 0 ;;
     esac ;;
@@ -72,6 +73,7 @@ fake() { PATH="$PWD/$dir/bin:$PATH" FAKE_MODE=$1 "$run" --fs "$dir/fake.fs" "${@
 
 : > "$FAKE_ARGS"
 expect fake-nodevice 2 "NO BOARD" fake nodevice
+expect fake-usb-permission 1 "detection failed .*not with" fake usbperm
 expect fake-wrong-idcode 1 "not with the GW1NSR-4C IDCODE" fake wrongid
 if grep -q -- "--write" "$FAKE_ARGS"; then
     echo "FAIL  fake-no-load-without-board: a load was attempted"; fails=$((fails + 1))

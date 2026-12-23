@@ -26,8 +26,9 @@
 #
 # Exit status:
 #   0  loaded; UART text matched (with --uart), or read the LED (without)
-#   1  usage error, missing tool or bitstream, load failed, wrong device
-#   2  no board found (today's state: no board is attached)
+#   1  usage error, missing tool or bitstream, load failed, wrong device,
+#      or detection failed for a reason other than "device not found"
+#   2  no board found: openFPGALoader reports "device not found" (today's state)
 #   3  UART text did not match the expected text
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -149,14 +150,22 @@ detect_status=$?
 set -e
 if [ "$detect_status" -ne 0 ] || ! grep -qi "idcode" "$detect_log"; then
     sed 's/^/  openFPGALoader: /' "$detect_log" >&2
-    rm -f "$detect_log"
-    cat >&2 <<'EOF'
+    # Only libftdi's "device not found" (-3), or no JTAG device at all, means
+    # that nothing is plugged in. Anything else (a USB permission error, a
+    # crash) is a different problem and must not look like "no board".
+    if grep -qiE "device not found|no device found|no USB devices" "$detect_log"; then
+        rm -f "$detect_log"
+        cat >&2 <<'EOT'
 board-run: NO BOARD: no Tang Nano 4K was found on USB.
-  Connect the board with its USB-C cable and run this again. On Linux the
-  user may need access to the USB device (udev rule for the BL702, which
-  presents itself as an FT2232). Nothing was loaded.
-EOF
-    exit 2
+  Connect the board with its USB-C cable and run this again. Nothing was loaded.
+EOT
+        exit 2
+    fi
+    rm -f "$detect_log"
+    die "detection failed (openFPGALoader exit $detect_status, output above), but not with
+  \"device not found\": a board may be present but not usable (on Linux: USB
+  permissions or a udev rule for the BL702, which presents itself as an FT2232).
+  Nothing was loaded"
 fi
 if ! grep -qi "0x0*100981b" "$detect_log"; then
     sed 's/^/  openFPGALoader: /' "$detect_log" >&2
