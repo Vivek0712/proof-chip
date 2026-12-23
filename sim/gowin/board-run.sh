@@ -7,9 +7,13 @@
 #   --flash              write the SPI flash instead of SRAM (persists; opt-in only)
 #   --uart DEVICE        also read the UART report on DEVICE (for example
 #                        /dev/cu.usbserial-XXXX: an external 3.3 V USB-serial
-#                        adapter on pin 47, or the BL702's second channel if it
-#                        turns out to be wired to the FPGA) and compare it with
-#                        the expected text
+#                        adapter such as the FT232RL on pin 47, docs/bench.md,
+#                        or the BL702's second channel if it turns out to be
+#                        wired to the FPGA) and compare it with the expected
+#                        text. On macOS a /dev/tty.* name is replaced by its
+#                        /dev/cu.* twin: tty.* is the dial-in device, whose
+#                        open() may wait for the DCD line, which nothing
+#                        drives here; cu.* never waits.
 #   --seconds N          how long to read the UART after loading (default 5)
 #   --check-capture FILE only compare FILE (a saved UART capture) with the
 #                        expected text; no board needed
@@ -75,6 +79,13 @@ The LED polarity is not confirmed (docs/gowin.md F3); the design assumes
 active low. If it is the other way round, PASS looks like dark 0.62 s,
 lit 0.62 s, then steady dark. FAIL still repeats, so the two cannot be confused.
 Press KEY1 to run the suite again; the lamp test restarts.
+
+External LEDs on the header, if wired (docs/bench.md; camera unplugged):
+  yellow (pin 41) on from reset until the suite ends, then steady:
+    green (pin 39) = PASS        red (pin 40) = FAIL (any program, or a trap)
+  The suite takes well under a second, so yellow is only a short flash.
+  Yellow staying on means the core never finished. A dark LED that should be
+  lit is usually an LED in backwards (short leg, flat side goes to GND).
 EOF
 }
 
@@ -115,6 +126,14 @@ fi
 command -v openFPGALoader >/dev/null ||
     die "openFPGALoader not found (Homebrew: brew install openfpgaloader)"
 [ -s "$fs" ] || die "bitstream $fs not found or empty; run sim/gowin/build.sh first"
+# macOS: /dev/tty.X may block in open() until DCD; /dev/cu.X does not.
+case "$uart" in
+    /dev/tty.*)
+        if [ -c "/dev/cu.${uart#/dev/tty.}" ]; then
+            echo "board-run: note: using /dev/cu.${uart#/dev/tty.} instead of $uart (tty.* may wait for DCD)"
+            uart=/dev/cu.${uart#/dev/tty.}
+        fi ;;
+esac
 if [ -n "$uart" ] && [ ! -c "$uart" ]; then
     die "UART device $uart does not exist (list them with: ls /dev/cu.* /dev/ttyUSB* /dev/ttyACM*)"
 fi
@@ -160,13 +179,18 @@ if [ -n "$uart" ]; then
     mkdir -p sim/build/gowin
     capture=sim/build/gowin/board-uart.txt
     : > "$capture"
-    if stty -f "$uart" >/dev/null 2>&1; then stty_dev=(-f "$uart"); else stty_dev=(-F "$uart"); fi
     # 115200 8N1, raw; the design sends at 115,385 baud (0.16 % fast).
-    stty "${stty_dev[@]}" 115200 cs8 -cstopb -parenb -crtscts clocal raw -echo ||
-        die "cannot configure $uart"
-    cat "$uart" > "$capture" &
+    # stty and cat share one open file descriptor (stdin): macOS resets a
+    # serial port's settings when its last descriptor closes, so a separate
+    # `stty -f DEV` before `cat DEV` would be lost.
+    (
+        stty 115200 cs8 -cstopb -parenb -crtscts clocal raw -echo ||
+            { echo "board-run: error: cannot configure $uart" >&2; exit 1; }
+        exec cat
+    ) < "$uart" > "$capture" &
     reader=$!
     sleep 0.5
+    kill -0 "$reader" 2>/dev/null || die "cannot open or configure $uart"
 fi
 
 # ---------------------------------------------------------------------------
