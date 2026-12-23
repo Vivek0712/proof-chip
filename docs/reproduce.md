@@ -12,8 +12,9 @@ result. What the checks do and do not cover is in [fpga.md](fpga.md) section 12
 
 ## 1. Quick start (Docker)
 
-You need git, Docker (with BuildKit, the default since Docker 23) and about 6 GB
-of disk. Linux or macOS on x86-64 or arm64.
+You need git, Docker (with BuildKit, the default since Docker 23) and at least
+15 GB of free disk. The image is 1.5 GB, and one `all` run writes about 9.3 GB of
+build output into its clone. Linux or macOS on x86-64 or arm64.
 
 ```sh
 git clone https://github.com/Vivek0712/proof-chip.git
@@ -63,14 +64,16 @@ several times faster:
 | `m5-gatesim` | 3694 s (reviewer, section 5.1) | 4298 s (reviewer, section 5.1) |
 | `m5-equiv` | 2170 s (reviewer) | 3803 s (reviewer) |
 | whole `m5` | 5971 s (reviewer) | 8221 s (reviewer) |
+| whole `all`, load 10 to 20 | 2161 s (section 5.1) | not measured |
 | `rvformal` | 180 s | 351 s |
 
-The long steps are the M5 gate-level simulation and the two equivalence proofs
-(with their broken-netlist runs). The parts are independent, so run `m2`, `m5`
-and `rvf` at the same time (three terminals or three containers); the total is
-then the time of `m5`. Under load that was 100 minutes natively and 137 minutes
-in the container. Whether it fits in an hour on an idle machine with 8 or more
-free cores was not measured: no run on an idle machine was made.
+One native `reproduce.sh all` on a lightly loaded Mac (load average 10 to 20)
+took 2161 s, which is 36 minutes (section 5.1). The table above was measured
+under heavy load. The long steps are the M5 gate-level simulation and the two
+equivalence proofs (with their broken-netlist runs). The parts are independent,
+so on a busy machine you can run `m2`, `m5` and `rvf` at the same time (three
+terminals or three containers). The total is then the time of `m5`. The
+container was not timed on a lightly loaded machine.
 
 ## 2. What is pinned
 
@@ -146,7 +149,51 @@ Mac (Apple silicon, 14 cores). The Mac was shared with several other jobs at the
 time (load average 15 to 140), so the times are 3 to 8 times longer than on an
 idle machine. The full logs are not committed.
 
-### 5.1 Current results, at `08a3fa1` (the reviewer's runs)
+### 5.1 Current results
+
+**One native `reproduce.sh all`, at `23599e7`** (the `repro` agent, fresh clone
+in `sim/build/repro-clone-all`, 2026-12-24 00:11 to 00:47 IST, load average
+about 10 to 20): exit 0, `REPRODUCE PASS`, 2161 s wall. This is the literal
+one-command run.
+
+```
+item           result    sec  detail
+tools          PASS       0  all 16 tools and a RISC-V gcc found
+m2-build       PASS      35  6 bitstreams; constraint 12 MHz, fib Fmax 16.48 MHz (nextpnr), 16.34 MHz (icetime)
+m2-gatesim     PASS     135  21 of 21 runs PASS (rtl, synth, routed x fib sort primes bus trap done + 1 negative)
+m2-equiv       PASS     116  prove PASS, cover PASS, 11 of 11 broken netlists rejected
+m2-repeat      PASS      32  second build gives the same 7 bitstream hashes
+m5-build       PASS      30  3 .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax 36.54 MHz
+m5-gatesim     PASS    1405  20 of 20 runs PASS (rtl, synth, routed; PASS, FAIL-code and trap images; negatives)
+m5-equiv       PASS     363  3 of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); 29 of 30 mutants rejected, 1 proven equivalent
+m5-repeat      PASS      26  second build gives the same 3 bitstream hashes
+rvformal       PASS      18  proofs: 44/44 PASS
+
+BITSTREAMS (sha256)
+2228be440edde51fa447e6cf110a62f748f13c93ef117a4cfd41a6f6b7ccfa6c  build/fpga/bus.bin
+5a40d3618cba42feff4295a89211caff2f2c83617e5c3bdb9f07c5575185d12f  build/fpga/done.bin
+68b6ac33e3c4562a3b739309f10fe606e153addb37eb9c815961cdbe2cb5af9f  build/fpga/fib.bin
+0ac978c991fa019173a54a4494b8301579c964d865e03ce25938ef6971a649e6  build/fpga/primes.bin
+68b6ac33e3c4562a3b739309f10fe606e153addb37eb9c815961cdbe2cb5af9f  build/fpga/proofchip.bin
+e2420eadd1393cd226795c5bf3c2e6b814d61cc0fa9af9026fd55b40a3c090e4  build/fpga/sort.bin
+766d62a2d0c7bffff506d8bbd9093fc018bd5b4fa217dae90ffdc82b5d1eba39  build/fpga/trap.bin
+2da6b9f0ab97c0f120033ef89631be16cbe1c90291f700dbd1618fd4e23cac4b  sim/build/gowin/proofchip.fs
+5e38b8d822091ed053bd9fae328cb76c1bab5754ef18c9d05b6b6cb0ae8d4a00  sim/build/gowin/suite_break2.fs
+6c5a98eee97edf1b5ae5ca50828a7645dd14c4865ceaa47c80e38fd33c4b212b  sim/build/gowin/suite_trap.fs
+```
+
+The iCE40 hashes are the same as in the earlier native run (section 5.3), and
+the Gowin hashes are the same as the reviewer's native run at `08a3fa1` below.
+So three native builds, made from different clones on the same Mac and tools,
+agree.
+
+An earlier attempt of this run, at 23:30, passed every line through
+`m5-gatesim`. Then the Mac's disk filled up (2 GB free), and `m5-equiv`,
+`m5-repeat` and `rvformal` failed because they could not write their files. That
+was a disk failure, not a result. The run above was started again from a new
+fresh clone after space was freed.
+
+**The reviewer's runs, at `08a3fa1`.**
 
 These runs were made by the independent reviewer
 ([review-m5.md](review-m5.md), "What was run"), not by the `repro` agent. The
@@ -211,16 +258,17 @@ The M2 files did not change between the earlier runs (sections 5.3 and 5.4) and
 
 ### 5.2 What has not been run
 
-- **A single `reproduce.sh all` invocation.** `all` runs exactly the `m2`, `m5`
-  and `rvf` sections in that order. Each part was run on its own from a fresh
-  clone and printed `REPRODUCE PASS` in both environments (section 5.1). But the
-  literal one-command sequential run was not made in either environment. It
-  would have taken about 2 h natively and about 4 h in the container on this
-  loaded Mac ([review-m5.md](review-m5.md) note 3).
+- **A single `reproduce.sh all` invocation in the container.** The native one
+  passed (section 5.1). In the container, `m2`, `m5` and `rvf` were each run on
+  their own from a fresh clone, and each printed `REPRODUCE PASS` (section 5.1,
+  the reviewer's runs). `all` runs exactly those three sections in that order. But
+  the literal one-command run in the container was not made: under the load at
+  the time it would have taken about 4 h ([review-m5.md](review-m5.md) note 3).
 - **linux/amd64.** The Dockerfile pins the x86-64 archives and their sha256s
   too, but no image was built or run on x86-64.
 - **The proposed CI workflow** has never run on GitHub (section 7).
-- **An idle machine.** All times above were measured under load.
+- **An idle machine.** The lightest load for any run was a load average of 10 to 20
+  (the single native `all`). All the other times were measured under heavier load.
 
 ### 5.3 Earlier run: native, macOS, `all` at `8e61d33`
 
