@@ -1,0 +1,76 @@
+//! A compiler from integer expressions to RV32I, and an interpreter for the RV32I subset that it uses.
+//!
+//! The theorem is the contract of `compile`. `specs/Compile.antt` defines `Computes` and `need`, and
+//! `specs/RV32I.antt` is the machine.
+
+#![targets("x86_64-linux")]
+
+pub mod expr;
+pub mod machine;
+
+use expr::{BinOp, Expr};
+
+ghost { from Rattle.rvc.specs.Compile use Computes, enc_r, gen, gen_op, need };
+
+/// Straight-line code that leaves the value of `expr` in `a0`, wherever it is loaded.
+#[total]
+pub fn compile(expr: &Expr) -> Vec<u32>
+    requires { need expr.now ≤ 21 }
+    ensures { Computes result expr.now }
+{
+    let mut out = Vec::new();
+    emit(expr, 0, &mut out);
+    out
+}
+
+/// Appends code that leaves the value of `expr` in register `10 + d`.
+#[total]
+fn emit(expr: &Expr, d: u32, out: &mut Vec<u32>)
+    requires { d + need expr.now ≤ 21 }
+    ensures { out.new ≡ out.old ++ gen expr.now d }
+{
+    let rd = 10 + d;
+    match expr {
+        Expr::Const(n) => {
+            // LUI, then ADDI, whose immediate is signed: hence the rounding.
+            out.push(n.wrapping_add(2048) / 4096 * 4096 + rd * 128 + 0x37);
+            out.push(*n % 4096 * 0x10_0000 + rd * 0x8000 + rd * 128 + 0x13);
+        }
+        Expr::Var(i) => {
+            // LW from the inputs at 0x400
+            out.push((0x400 + 4 * (*i as u32)) * 0x10_0000 + 2 * 4096 + rd * 128 + 0x03);
+        }
+        Expr::Bin(op, l, r) => {
+            emit(l, d, out);
+            emit(r, d + 1, out);
+            out.push(operation(*op, d));
+        }
+    }
+}
+
+/// The instruction `x(10 + d) = x(10 + d) op x(11 + d)`
+#[total]
+fn operation(op: BinOp, d: u32) -> u32
+    requires { d ≤ 20 }
+    ensures { result ≡ gen_op op d }
+{
+    let (funct7, funct3) = match op {
+        BinOp::Add => (0, 0),
+        BinOp::Sub => (32, 0),
+        BinOp::And => (0, 7),
+        BinOp::Or => (0, 6),
+        BinOp::Xor => (0, 4),
+        BinOp::Shl => (0, 1),
+        BinOp::Shr => (0, 5),
+        BinOp::Sar => (32, 5),
+    };
+    register_form(funct7, 11 + d, 10 + d, funct3, 10 + d)
+}
+
+#[total]
+fn register_form(funct7: u32, rs2: u32, rs1: u32, funct3: u32, rd: u32) -> u32
+    requires { (funct7 < 128) × (rs2 < 32) × (rs1 < 32) × (funct3 < 8) × (rd < 32) }
+    ensures { result ≡ enc_r funct7 rs2 rs1 funct3 rd }
+{
+    funct7 * 0x200_0000 + rs2 * 0x10_0000 + rs1 * 0x8000 + funct3 * 4096 + rd * 128 + 0x33
+}

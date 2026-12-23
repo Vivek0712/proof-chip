@@ -1,0 +1,165 @@
+-- What the interpreter's updates and tests mean on the model.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.specs.Interpret use InRange, view
+from Rattle.rvc.specs.RV32I use
+    ADDI, ALU, Insn, LUI, LW, Op, SW, State, address, alu, alu_insn, decode, exec, exec_decoded, flip, funct3, funct7,
+    op_of, opcode, rd, reg, rs1, rs2, sext12, sra, step, update, word, word_at, write
+from Rattle.rvc.types use machine-Machine as Machine
+from native.Bits use two-pow-pos
+from native.Bool use eqb, ltb
+from native.List use get_or, length, set
+from native.Nat use pow-add
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Writing an element, as a function of the index
+
+pub set-at : (xs : List ℕ) (i v j : ℕ)
+    → i < length xs
+    → get_or (set xs i v) j 0 ≡ cond (eqb j i) v (get_or xs j 0)
+set-at [] i v j h = absurd omega
+set-at (x ∷ xs) zero v zero h = refl
+set-at (x ∷ xs) zero v (suc j) h = grind
+set-at (x ∷ xs) (suc i) v zero h = grind
+set-at (x ∷ xs) (suc i) v (suc j) h = set-at xs i v j omega ∙ grind
+
+pub states : (s t : State) → s.pc ≡ t.pc → s.regs ≡ t.regs → s.mem ≡ t.mem → s ≡ t
+states s t p r m i = record { pc = p i; regs = r i; mem = m i }
+
+pub view-write : (m m' : Machine) (d v : ℕ)
+    → d < length m.regs
+    → m'.pc ≡ (m.pc + 4) % 2 ^ 32
+    → m'.regs ≡ set m.regs d v
+    → m'.mem ≡ m.mem
+    → view m' ≡ write (view m) d v
+view-write m m' d v h p r q =
+    states (view m') (write (view m) d v) p
+      (fun_ext (λ j. ap (λ xs. get_or xs j 0) r ∙ set-at m.regs d v j h))
+      (ap (λ xs i. get_or xs i 0) q)
+
+pub view-store : (m m' : Machine) (i v : ℕ)
+    → i < length m.mem
+    → m'.pc ≡ (m.pc + 4) % 2 ^ 32
+    → m'.regs ≡ m.regs
+    → m'.mem ≡ set m.mem i v
+    → view m' ≡ record { pc = word (m.pc + 4); regs = (view m).regs; mem = update (view m).mem i v }
+view-store m m' i v h p r q =
+    states (view m') (record { pc = word (m.pc + 4); regs = (view m).regs; mem = update (view m).mem i v }) p
+      (ap (λ xs j. get_or xs j 0) r)
+      (fun_ext (λ j. ap (λ xs. get_or xs j 0) q ∙ set-at m.mem i v j h))
+
+-- A step
+
+pub step-aligned : (s : State) (w : ℕ)
+    → s.pc % 4 ≡ 0
+    → w ≡ word (s.mem (s.pc / 4))
+    → step s ≡ exec_decoded (decode w) s
+step-aligned s w p q = rw (p, sym q) refl
+
+pub step-misaligned : (s : State) → s.pc % 4 ≢ 0 → step s ≡ None
+step-misaligned s p = grind only (p)
+
+-- Decoding
+
+pub decode-LUI : (w : ℕ) → w % 128 ≡ 0x37 → decode w ≡ Some (LUI (rd w) (w / 2 ^ 12 % 2 ^ 20))
+decode-LUI w p = rw p refl
+
+pub decode-ADDI : (w : ℕ) → w % 128 ≡ 0x13 → funct3 w ≡ 0
+    → decode w ≡ Some (ADDI (rd w) (rs1 w) (w / 2 ^ 20 % 2 ^ 12))
+decode-ADDI w p q = rw (p, q) refl
+
+pub decode-LW : (w : ℕ) → w % 128 ≡ 0x03 → funct3 w ≡ 2
+    → decode w ≡ Some (LW (rd w) (rs1 w) (w / 2 ^ 20 % 2 ^ 12))
+decode-LW w p q = rw (p, q) refl
+
+pub decode-SW : (w : ℕ) → w % 128 ≡ 0x23 → funct3 w ≡ 2
+    → decode w ≡ Some (SW (rs2 w) (rs1 w) (funct7 w * 32 + rd w))
+decode-SW w p q = rw (p, q) refl
+
+pub decode-ALU : (w : ℕ) → w % 128 ≡ 0x33 → decode w ≡ alu_insn (op_of (funct7 w) (funct3 w)) w
+decode-ALU w p = rw p refl
+
+some-same : (i j : Insn) → Some i ≡ Some j → i ≡ j
+some-same i j p = cc
+
+pub in-range : (o : Option Insn) (i j : Insn) → o ≡ Some i → InRange i → o ≡ Some j → InRange j
+in-range o i j p h q = subst InRange (some-same i j (sym p ∙ q)) h
+
+-- The arithmetic shift, for a value with the sign bit set
+
+pub ones-shifted : (k : ℕ) → k < 32 → (2 ^ 32 - 1) / 2 ^ k ≡ 2 ^ (32 - k) - 1
+ones-shifted k h =
+    let sum : 32 - k + k ≡ 32 = omega in
+    let whole : 2 ^ 32 ≡ 2 ^ (32 - k) * 2 ^ k = sym (ap (λ i. 2 ^ i) sum) ∙ pow-add 2 (32 - k) k in
+    ap (λ n. (n - 1) / 2 ^ k) whole ∙ under (2 ^ (32 - k)) (2 ^ k) (two-pow-pos (32 - k)) (two-pow-pos k)
+  where
+    under : (q p : ℕ) → 0 < q → 0 < p → (q * p - 1) / p ≡ q - 1
+    under q p hq hp = grind
+
+pub sra-negative : (x k : ℕ) → 2 ^ 31 ≤ x → k < 32
+    → x / 2 ^ k + (2 ^ 32 - 1 - (2 ^ 32 - 1) / 2 ^ k) ≡ sra x k
+sra-negative x k h hk =
+    let ones : (2 ^ 32 - 1) / 2 ^ k ≡ 2 ^ (32 - k) - 1 = ones-shifted k hk in
+    let some : 0 < 2 ^ (32 - k) = two-pow-pos (32 - k) in
+    grind only (ones, some, h)
+
+pub sra-positive : (x k : ℕ) → x < 2 ^ 31 → x / 2 ^ k ≡ sra x k
+sra-positive x k h = grind only (h)
+
+-- Executing one instruction, from what each call returned
+
+pub exec-lui : (e : Insn) (s t : State) (d imm v : ℕ)
+    → e ≡ LUI d imm
+    → imm < 2 ^ 20
+    → v ≡ imm * 2 ^ (12 % 32) % 2 ^ 32
+    → t ≡ write s d v
+    → exec e s ≡ Some t
+exec-lui e s t d imm v is small is_v is_t =
+    let same : v ≡ imm * 2 ^ 12 = omega (is_v, small) in rw (is, is_t, same) refl
+
+pub exec-addi : (e : Insn) (s t : State) (d a imm x y v : ℕ)
+    → e ≡ ADDI d a imm
+    → x ≡ reg s a
+    → y ≡ sext12 imm
+    → v ≡ (x + y) % 2 ^ 32
+    → t ≡ write s d v
+    → exec e s ≡ Some t
+exec-addi e s t d a imm x y v is is_x is_y is_v is_t = rw (is, is_t, is_v, is_x, is_y) refl
+
+pub exec-alu : (e : Insn) (s t : State) (op : Op) (d a b x y v : ℕ)
+    → e ≡ ALU op d a b
+    → x ≡ reg s a
+    → y ≡ reg s b
+    → v ≡ alu op x y
+    → t ≡ write s d v
+    → exec e s ≡ Some t
+exec-alu e s t op d a b x y v is is_x is_y is_v is_t = rw (is, is_t, is_v, is_x, is_y) refl
+
+pub exec-lw : (e : Insn) (s t : State) (d a imm x y at v : ℕ)
+    → e ≡ LW d a imm
+    → x ≡ reg s a
+    → y ≡ sext12 imm
+    → at ≡ (x + y) % 2 ^ 32
+    → at % 4 ≡ 0
+    → v ≡ word_at s.mem (at / 4)
+    → t ≡ write s d v
+    → exec e s ≡ Some t
+exec-lw e s t d a imm x y at v is is_x is_y is_at aligned is_v is_t =
+    let there : address s a imm ≡ at = sym (is_at ∙ ap (λ r. word (r + y)) is_x ∙ ap (λ i. word (reg s a + i)) is_y) in
+    rw (is, there, aligned, is_t, is_v) refl
+
+pub exec-sw : (e : Insn) (s t : State) (b a imm x y at v : ℕ)
+    → e ≡ SW b a imm
+    → x ≡ reg s a
+    → y ≡ sext12 imm
+    → at ≡ (x + y) % 2 ^ 32
+    → at % 4 ≡ 0
+    → v ≡ reg s b
+    → t ≡ record { pc = word (s.pc + 4); regs = s.regs; mem = update s.mem (at / 4) v }
+    → exec e s ≡ Some t
+exec-sw e s t b a imm x y at v is is_x is_y is_at aligned is_v is_t =
+    let there : address s a imm ≡ at = sym (is_at ∙ ap (λ r. word (r + y)) is_x ∙ ap (λ i. word (reg s a + i)) is_y) in
+    rw (is, there, aligned, is_t, is_v) refl

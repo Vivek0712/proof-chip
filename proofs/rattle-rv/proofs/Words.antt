@@ -1,0 +1,84 @@
+-- The words that `emit` computes are those of `gen`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.specs.Compile use enc_i, enc_r, gen, gen_op
+from Rattle.rvc.types use Bin, Const, Var, expr-BinOp as BinOp, expr-Expr as Expr
+from native.List use get_elem?, get_or, length
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub lui-word : (n d : ℕ)
+    → (n + 2048) % 2 ^ 32 / 4096 * 4096 + (10 + d) * 128 + 0x37
+      ≡ (n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12 + (10 + d) * 2 ^ 7 + 0x37
+lui-word n d = omega
+
+pub addi-word : (n d : ℕ)
+    → n % 4096 * 0x100000 + (10 + d) * 0x8000 + (10 + d) * 128 + 0x13
+      ≡ enc_i (n % 2 ^ 12) (10 + d) 0 (10 + d) 0x13
+addi-word n d = omega
+
+pub lw-word : (i d : ℕ) → i < 256
+    → (0x400 + 4 * i) * 0x100000 + 2 * 4096 + (10 + d) * 128 + 0x03
+      ≡ enc_i (0x400 + 4 * (i % 256)) 0 2 (10 + d) 0x03
+lw-word i d h = omega
+
+pub r-word : (f7 b a f3 d : ℕ)
+    → f7 * 0x2000000 + b * 0x100000 + a * 0x8000 + f3 * 4096 + d * 128 + 0x33 ≡ enc_r f7 b a f3 d
+r-word f7 b a f3 d = omega
+
+-- Two appends, and three
+pub two-pushed : (xs : List ℕ) (x y : ℕ) → (xs ++ [ x ]) ++ [ y ] ≡ xs ++ [ x, y ]
+two-pushed xs x y = append_assoc xs [ x ] [ y ]
+
+pub three-parts : (xs ys zs : List ℕ) (w : ℕ) → ((xs ++ ys) ++ zs) ++ [ w ] ≡ xs ++ ((ys ++ zs) ++ [ w ])
+three-parts xs ys zs w =
+    ap (λ l. l ++ [ w ]) (append_assoc xs ys zs) ∙ append_assoc xs (ys ++ zs) [ w ]
+
+-- What each arm of `emit` appends
+
+pub emit-const : (old mid new : List ℕ) (e : Expr) (n d r w : ℕ)
+    → e ≡ Const n
+    → r ≡ 10 + d
+    → w ≡ (n + 2048) % 2 ^ 32
+    → mid ≡ old ++ [ w / 4096 * 4096 + r * 128 + 0x37 ]
+    → new ≡ mid ++ [ n % 4096 * 0x100000 + r * 0x8000 + r * 128 + 0x13 ]
+    → new ≡ old ++ gen e d
+emit-const old mid new e n d r w is is_r is_w first second =
+    rw (second, first, is, is_r, is_w, lui-word n d, addi-word n d) (two-pushed old _ _)
+
+pub emit-var : (old new : List ℕ) (e : Expr) (i d r : ℕ)
+    → e ≡ Var i
+    → r ≡ 10 + d
+    → i < 256
+    → new ≡ old ++ [ (0x400 + 4 * i) * 0x100000 + 2 * 4096 + r * 128 + 0x03 ]
+    → new ≡ old ++ gen e d
+emit-var old new e i d r is is_r small first = rw (first, is, is_r) (ap (λ w. old ++ [ w ]) (lw-word i d small))
+
+pub emit-bin : (old one two new : List ℕ) (e l r : Expr) (op : BinOp) (d w : ℕ)
+    → e ≡ Bin op l r
+    → one ≡ old ++ gen l d
+    → two ≡ one ++ gen r (d + 1)
+    → w ≡ gen_op op d
+    → new ≡ two ++ [ w ]
+    → new ≡ old ++ gen e d
+emit-bin old one two new e l r op d w is left right is_w last =
+    let next : d + 1 ≡ suc d = omega in
+    rw (last, right, left, is_w, is, next) (three-parts old (gen l d) (gen r (suc d)) (gen_op op d))
+
+-- Reading an input
+
+pub read-in : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → get_or xs i 0 ≡ v
+read-in [] i v p = grind
+read-in (x ∷ xs) zero v p = grind only (p)
+read-in (x ∷ xs) (suc i) v p = read-in xs i v p
+
+pub read-out : (xs : List ℕ) (i : ℕ) → length xs ≤ i → get_or xs i 0 ≡ 0
+read-out [] i h = refl
+read-out (x ∷ xs) zero h = absurd omega
+read-out (x ∷ xs) (suc i) h = read-out xs i omega
+
+pub load-in : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → v < 2 ^ 32 → v ≡ get_or xs i 0 % 2 ^ 32
+load-in xs i v p small = let is : get_or xs i 0 ≡ v = read-in xs i v p in rw is (omega small)
+
+pub load-out : (xs : List ℕ) (i : ℕ) → length xs ≤ i → 0 ≡ get_or xs i 0 % 2 ^ 32
+load-out xs i h = rw (read-out xs i h) refl

@@ -4,6 +4,7 @@
 //
 // Prints "F2 TB PASS" only if every check passed. Run it with run-tb.sh.
 // +corrupt=1, 2 or 3 makes one expected value wrong, so the run must fail.
+// +m4_list=FILE runs only the images in FILE instead (sim/m4/run-rvcc.sh).
 
 `timescale 1ns/1ps
 
@@ -175,19 +176,23 @@ module tb_cl;
 
   task automatic read_image(input string plusarg);
     string file;
-    int    fd;
     if (!$value$plusargs({plusarg, "_image=%s"}, file)) begin
       $display("ERROR missing +%s_image", plusarg);
       $display("F2 TB FAIL");
       $finish;
     end
+    read_image_file(plusarg, file);
+  endtask
+
+  task automatic read_image_file(input string name, input string file);
+    int fd;
     image_words = 0;
     fd = $fopen(file, "r");
     if (fd != 0) begin
       while (image_words < MEM_WORDS && $fscanf(fd, "%h", image[image_words]) == 1) image_words++;
       $fclose(fd);
     end
-    check({plusarg, " image is not empty"}, 32'(image_words > 0), 1);
+    check({name, " image is not empty"}, 32'(image_words > 0), 1);
   endtask
 
   task automatic addr_arg(input string plusarg, output logic [31:0] a);
@@ -489,6 +494,33 @@ module tb_cl;
     test_reset_values();
   endtask
 
+  // -------------------------------------------------------------- M4 images
+  // Each line of the list is PATH A0 HALT_PC RETIRED (docs/m4.md section 6).
+  string m4_list;
+
+  task automatic do_m4_list;
+    string       path;
+    logic [31:0] a0, halt;
+    int          fd, retired, images;
+    images = 0;
+    fd = $fopen(m4_list, "r");
+    if (fd != 0) begin
+      while ($fscanf(fd, "%s %h %h %d", path, a0, halt, retired) == 4) begin
+        images++;
+        read_image_file(path, path);
+        load_image(1);
+        run_and_check(path, 'h05, a0, halt);
+        expect_reg({path, " expected RETIRED"}, R_RET_LO, retired);
+        for (int i = 0; i < image_words; i++)
+          expect_reg({path, " memory after run"}, MEM + 4*i, image[i]);
+      end
+      check("list read to its end", 32'($feof(fd) != 0), 1);
+      $fclose(fd);
+    end
+    check("list is not empty", 32'(images > 0), 1);
+    $write("%0d images, ", images);
+  endtask
+
   // ------------------------------------------------------------------ main
   initial begin
     void'($value$plusargs("corrupt=%d", corrupt));
@@ -503,7 +535,9 @@ module tb_cl;
     rst_n <= 1;
     // A request right after reset must not be lost, so do not wait here.
     test_reset_values();
-    if (corrupt != 0) begin   // run only the program with the wrong value
+    if ($value$plusargs("m4_list=%s", m4_list)) begin
+      do_m4_list();
+    end else if (corrupt != 0) begin   // run only the program with the wrong value
       filled = 1;
       case (corrupt)
         1: do_fib("fib");

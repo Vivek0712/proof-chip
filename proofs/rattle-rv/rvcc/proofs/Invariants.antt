@@ -1,0 +1,20 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvcc.crate.given use parse-in_base-given, parse-next_word-given, parse-parse-given
+from native.List use length
+
+-- Each index stays within the text.
+
+abbrev pub parse-parse {𝓁} : parse-parse-given {𝓁, _}
+parse-parse = record { loop-end = λ now. now.end ≤ length now.text.now }
+
+abbrev pub parse-next_word {𝓁} : parse-next_word-given {𝓁, _}
+parse-next_word = record {
+  loop-start = λ now. now.start ≤ length now.text.now;
+  loop-end = λ now. now.end ≤ length now.text.now;
+}
+
+-- The value read so far fits in 32 bits.
+abbrev pub parse-in_base {𝓁} : parse-in_base-given {𝓁, _}
+parse-in_base = record { loop-byte = λ now. now.value < 2 ^ 32 }

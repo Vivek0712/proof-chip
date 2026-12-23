@@ -1,0 +1,7 @@
+"""A compiler from integer expressions to RV32I, proved with Rattle. It builds only on the Rattle box."""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "/home/ubuntu/rattle/rattle",
+)

@@ -1,0 +1,103 @@
+-- Facts about the sorting network and its compare-and-swap. No goal of the crate is cited here.
+from Prim.Native.Nat use bit_and, bit_xor, max, min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.sort4.specs use Ascending, count
+from native.Bits use bit_and-two-pow-sub-one, bit_and-zero, bit_xor-lt-two-pow, bit_xor-zero, bit_xor_cancel_left, bit_xor_cancel_right, bit_xor_comm
+from native.Bool use eqb
+from native.List use get_elem?, length
+from native.Nat use mod-eq_of_lt
+from std.Bool use cond, false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- With the mask 0, the swap changes nothing.
+pub keep : (a x : ℕ) → bit_xor a (bit_and x 0) ≡ a
+keep a x = ap (bit_xor a) (bit_and-zero x) ∙ bit_xor-zero a
+
+-- With the mask 2^32 - 1, it exchanges the words.
+pub all_ones : (a b : ℕ) → a < 2 ^ 32 → b < 2 ^ 32 → bit_and (bit_xor a b) (2 ^ 32 - 1) ≡ bit_xor a b
+all_ones a b ha hb =
+    bit_and-two-pow-sub-one 32 (bit_xor a b) ∙ mod-eq_of_lt (bit_xor-lt-two-pow 32 a b ha hb)
+
+pub swap_left : (a b : ℕ) → a < 2 ^ 32 → b < 2 ^ 32 → bit_xor a (bit_and (bit_xor a b) (2 ^ 32 - 1)) ≡ b
+swap_left a b ha hb = ap (bit_xor a) (all_ones a b ha hb) ∙ bit_xor_cancel_left a b
+
+pub swap_right : (a b : ℕ) → a < 2 ^ 32 → b < 2 ^ 32 → bit_xor b (bit_and (bit_xor a b) (2 ^ 32 - 1)) ≡ a
+swap_right a b ha hb =
+    ap (bit_xor b) (all_ones a b ha hb) ∙ ap (bit_xor b) (bit_xor_comm a b) ∙ bit_xor_cancel_left b a
+
+-- A compare-and-swap keeps every count.
+pub cas-count :
+    (v a b : ℕ)
+    → cond (eqb v (min a b)) 1 0 + cond (eqb v (max a b)) 1 0 ≡ cond (eqb v a) 1 0 + cond (eqb v b) 1 0
+cas-count v a b = grind
+
+-- What the five steps of the network do to four words
+abbrev pub network : (a b c d : ℕ) → List ℕ
+network a b c d =
+    let a1 = min a b in let b1 = max a b in
+    let c1 = min c d in let d1 = max c d in
+    let a2 = min a1 c1 in let c2 = max a1 c1 in
+    let b2 = min b1 d1 in let d2 = max b1 d1 in
+    [ a2, min b2 c2, max b2 c2, d2 ]
+
+pub network-ascending : (a b c d : ℕ) → Ascending (network a b c d)
+network-ascending a b c d = (omega, (omega, (omega, tt)))
+
+pub network-count : (a b c d v : ℕ) → count v (network a b c d) ≡ count v [ a, b, c, d ]
+network-count a b c d v =
+    omega only (
+      cas-count v a b,
+      cas-count v c d,
+      cas-count v (min a b) (min c d),
+      cas-count v (max a b) (max c d),
+      cas-count v (min (max a b) (max c d)) (max (min a b) (min c d))
+    )
+
+-- To prove `P v`, it is enough to have `P x`, and `P v` when `v` is not `x`.
+pub try : (P : ℕ → Type 0) (v x : ℕ) → P x → (eqb v x ≡ false → P v) → P v
+try P v x yes_x no_x =
+    let cases : (v ≡ x) ⊎ (eqb v x ≡ false) = grind in
+    elim cases [ inl e ↦ subst P (sym e) yes_x | inr ne ↦ no_x ne ]
+
+-- If each of the eight words occurs as often on both sides, so does every value.
+pub count-all :
+    (a b c d w x y z : ℕ)
+    → let xs = [ a, b, c, d ] in let ys = [ w, x, y, z ] in
+      count a xs ≡ count a ys → count b xs ≡ count b ys → count c xs ≡ count c ys → count d xs ≡ count d ys
+    → count w xs ≡ count w ys → count x xs ≡ count x ys → count y xs ≡ count y ys → count z xs ≡ count z ys
+    → (v : ℕ) → count v xs ≡ count v ys
+count-all a b c d w x y z ea eb ec ed ew ex ey ez v =
+    let P : ℕ → Type 0 = λ u. count u [ a, b, c, d ] ≡ count u [ w, x, y, z ] in
+    try P v a ea λ na. try P v b eb λ nb. try P v c ec λ nc. try P v d ed λ nd.
+    try P v w ew λ nw. try P v x ex λ nx. try P v y ey λ ny. try P v z ez λ nz.
+    grind_qf only (na, nb, nc, nd, nw, nx, ny, nz)
+
+-- A list of four words, from its length and its elements
+pub four :
+    (xs : List ℕ) (a b c d : ℕ)
+    → length xs ≡ 4
+    → get_elem? xs 0 ≡ Some a → get_elem? xs 1 ≡ Some b → get_elem? xs 2 ≡ Some c → get_elem? xs 3 ≡ Some d
+    → xs ≡ [ a, b, c, d ]
+four [] a b c d n ea eb ec ed = grind
+four (p ∷ []) a b c d n ea eb ec ed = grind
+four (p ∷ q ∷ []) a b c d n ea eb ec ed = grind
+four (p ∷ q ∷ r ∷ []) a b c d n ea eb ec ed = grind
+four (p ∷ q ∷ r ∷ s ∷ []) a b c d n ea eb ec ed = grind
+four (p ∷ q ∷ r ∷ s ∷ t ∷ rest) a b c d n ea eb ec ed = grind
+
+-- The same as `count-all`, for lists that are known by their length and elements
+pub count-lists :
+    (xs ys : List ℕ) (a b c d w x y z : ℕ)
+    → xs ≡ [ a, b, c, d ] → ys ≡ [ w, x, y, z ]
+    → count a xs ≡ count a ys → count b xs ≡ count b ys → count c xs ≡ count c ys → count d xs ≡ count d ys
+    → count w xs ≡ count w ys → count x xs ≡ count x ys → count y xs ≡ count y ys → count z xs ≡ count z ys
+    → (v : ℕ) → count v xs ≡ count v ys
+count-lists xs ys a b c d w x y z ex ey =
+    let P : List ℕ → List ℕ → Type 0 = λ ps qs.
+        count a ps ≡ count a qs → count b ps ≡ count b qs → count c ps ≡ count c qs → count d ps ≡ count d qs
+        → count w ps ≡ count w qs → count x ps ≡ count x qs → count y ps ≡ count y qs → count z ps ≡ count z qs
+        → (v : ℕ) → count v ps ≡ count v qs in
+    let at_words : P [ a, b, c, d ] [ w, x, y, z ] = count-all a b c d w x y z in
+    subst (λ ps. P ps ys) (sym ex) (subst (P [ a, b, c, d ]) (sym ey) at_words)

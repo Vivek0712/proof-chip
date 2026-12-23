@@ -1,0 +1,122 @@
+//! Reads an expression and its inputs, and writes a memory image for proofchip_core.
+//!
+//! This crate is proved safe, and has no contracts. The compiled code comes from `rvc::compile`, whose
+//! contract is the theorem. The parser, and the prologue and epilogue below, are trusted.
+
+#![targets("x86_64-linux")]
+
+mod image;
+mod parse;
+
+use image::{image, push_hex};
+use parse::{Program, parse};
+use rvc::compile;
+use rvc::expr::{eval, fits, free};
+use std::io::{self, Errno};
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+const MESSAGES: u32 = 2;
+
+const DONE: u8 = 0;
+const BAD_SYNTAX: u8 = 1;
+const IO_FAILED: u8 = 2;
+const TOO_LARGE: u8 = 3;
+
+/// The contract of `compile` holds up to this.
+const REGISTERS: u32 = 21;
+
+/// 64 KiB, less the 0x200 words before the code and the epilogue's 5
+const MAX_CODE: usize = 15867;
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Image,
+    Eval,
+    Len,
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let Some(mode) = mode() else {
+        return fail(b"usage: rvcc [--eval | --len] < program\n", BAD_SYNTAX);
+    };
+    let Ok(text) = read_input() else {
+        return fail(b"rvcc: cannot read standard input\n", IO_FAILED);
+    };
+    let Some(program) = parse(&text) else {
+        return fail(
+            b"rvcc: syntax: line 1 is a postfix expression, such as x0 5 + 0x10 >>s; line 2 has the inputs\n",
+            BAD_SYNTAX,
+        );
+    };
+    let Program { expr, inputs } = program;
+    if !fits(&expr, REGISTERS) {
+        free(vec![expr]);
+        return fail(b"rvcc: the expression needs more than 22 registers\n", TOO_LARGE);
+    }
+    let code = compile(&expr);
+    let value = eval(&expr, &inputs);
+    free(vec![expr]);
+    if code.len() > MAX_CODE {
+        return fail(b"rvcc: the image would be over 64 KiB\n", TOO_LARGE);
+    }
+    let mut out = Vec::new();
+    match mode {
+        Mode::Image => out = image(&code, &inputs),
+        Mode::Eval => push_hex(&mut out, value),
+        Mode::Len => {
+            out.extend_from_slice(code.len().to_string().as_bytes());
+            out.push(b'\n');
+        }
+    }
+    match write_all(OUTPUT, &out) {
+        Ok(()) => DONE,
+        Err(_) => fail(b"rvcc: cannot write standard output\n", IO_FAILED),
+    }
+}
+
+fn mode() -> Option<Mode> {
+    let mut arguments = std::env::args();
+    let _ = arguments.next();
+    let Some(first) = arguments.next() else {
+        return Some(Mode::Image);
+    };
+    if arguments.next().is_some() {
+        return None;
+    }
+    match first.as_bytes() {
+        b"--eval" => Some(Mode::Eval),
+        b"--len" => Some(Mode::Len),
+        _ => None,
+    }
+}
+
+#[unconfined]
+fn fail(message: &[u8], status: u8) -> u8 {
+    let _ = write_all(MESSAGES, message);
+    status
+}
+
+#[unconfined]
+fn read_input() -> Result<Vec<u8>, Errno> {
+    let mut text = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let count = io::read(INPUT, &mut buffer)?;
+        if count == 0 {
+            return Ok(text);
+        }
+        text.extend_from_slice(&buffer[..count]);
+    }
+}
+
+/// A write may take only some of the bytes.
+#[unconfined]
+fn write_all(file: u32, mut bytes: &[u8]) -> Result<(), Errno> {
+    while bytes.len() > 0 {
+        let written = io::write(file, bytes)?;
+        bytes = &bytes[written..];
+    }
+    Ok(())
+}

@@ -1,0 +1,16 @@
+-- The specification of sort4 in AnTT. The SystemVerilog side is rv/sort4_spec.svh.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+-- Each word is at most the next one.
+abbrev pub Ascending : List ℕ → Type 0
+Ascending [] = Unit {0}
+Ascending (x ∷ []) = Unit {0}
+Ascending (x ∷ y ∷ rest) = (x ≤ y) × Ascending (y ∷ rest)
+
+-- How many of the words are equal to `v`.
+abbrev pub count : (v : ℕ) → List ℕ → ℕ
+count v [] = 0
+count v (x ∷ rest) = cond (eqb v x) 1 0 + count v rest

@@ -1,0 +1,110 @@
+//! The source language, and what an expression means.
+
+ghost { use Rattle.rvc.specs.Compile as spec };
+ghost { from Rattle.rvc.specs.Compile use need };
+ghost { from Rattle.rvc.specs.RV32I use sra };
+ghost { from Rattle.rvc.specs.Interpret use listed };
+
+/// The order of the variants matters to nothing but the reader. `specs/Compile.antt` uses the names.
+#[derive(Clone, Copy)]
+pub enum BinOp {
+    Add,
+    Sub,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Sar,
+}
+
+/// It has no `Drop`, since a derived one would recurse. Give it to `free`.
+pub enum Expr {
+    Const(u32),
+    Var(u8),
+    Bin(BinOp, Box<Expr>, Box<Expr>),
+}
+
+/// Whether `left` registers are enough beyond the first. `compile` needs this for 21.
+#[total]
+pub fn fits(expr: &Expr, left: u32) -> bool
+    ensures { result ≡ true → need expr.now ≤ left }
+{
+    match expr {
+        Expr::Const(_) => true,
+        Expr::Var(_) => true,
+        Expr::Bin(_, l, r) => {
+            if left == 0 {
+                return false;
+            }
+            if !fits(l, left) {
+                return false;
+            }
+            fits(r, left - 1)
+        }
+    }
+}
+
+#[total]
+pub fn apply(op: BinOp, x: u32, y: u32) -> u32
+    ensures { result ≡ spec.apply op x y }
+{
+    match op {
+        BinOp::Add => x.wrapping_add(y),
+        BinOp::Sub => x.wrapping_sub(y),
+        BinOp::And => x & y,
+        BinOp::Or => x | y,
+        BinOp::Xor => x ^ y,
+        BinOp::Shl => x.wrapping_shl(y),
+        BinOp::Shr => x.wrapping_shr(y),
+        BinOp::Sar => shift_signed(x, y % 32),
+    }
+}
+
+/// An arithmetic shift: the top `k` bits become copies of the sign.
+#[total]
+pub fn shift_signed(x: u32, k: u32) -> u32
+    requires { k < 32 }
+    ensures { result ≡ sra x k }
+{
+    let low = x.wrapping_shr(k);
+    if x < 0x8000_0000 {
+        return low;
+    }
+    // 2^32 - 2^(32 - k), which is 0 for k = 0
+    let ones: u32 = 0xFFFF_FFFF;
+    low + (ones - ones.wrapping_shr(k))
+}
+
+/// Missing inputs are 0.
+#[total]
+pub fn eval(expr: &Expr, inputs: &[u32]) -> u32
+    ensures { result ≡ spec.eval expr.now (listed inputs.now) }
+{
+    match expr {
+        Expr::Const(n) => *n,
+        Expr::Var(i) => {
+            let i = *i as usize;
+            if i < inputs.len() { inputs[i] } else { 0 }
+        }
+        Expr::Bin(op, l, r) => {
+            let x = eval(l, inputs);
+            let y = eval(r, inputs);
+            apply(*op, x, y)
+        }
+    }
+}
+
+pub fn free(mut exprs: Vec<Expr>) {
+    while let Some(expr) = exprs.pop() {
+        match expr {
+            Expr::Const(_) => {}
+            Expr::Var(_) => {}
+            Expr::Bin(_, l, r) => {
+                exprs.push(*l);
+                exprs.push(*r);
+            }
+        }
+    }
+    exprs.destroy_empty();
+}

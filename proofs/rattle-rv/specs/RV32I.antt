@@ -1,0 +1,142 @@
+-- An RV32I subset. A word is a natural number below 2 ^ 32. Every read is taken modulo 2 ^ 32,
+-- so each value of `State` is a machine state and no well-formedness condition is needed.
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use eqb, ltb
+from std.Bool use cond, ◌&&◌
+from std.Option use Option, none as None, some as Some
+
+pub record State : Type 0 where
+  pub pc : ℕ
+  pub regs : ℕ → ℕ
+  pub mem : ℕ → ℕ
+
+abbrev pub word : ℕ → ℕ
+word n = n % 2 ^ 32
+
+abbrev pub reg : State → ℕ → ℕ
+reg s r = cond (eqb r 0) 0 (word (s.regs r))
+
+-- `mem` is indexed by words: the word at byte address `a` is number `a / 4`.
+abbrev pub word_at : (ℕ → ℕ) → ℕ → ℕ
+word_at mem i = word (mem i)
+
+abbrev pub update : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+update f i v = λ j. cond (eqb j i) v (f j)
+
+-- Decoding
+
+pub data Op : Type 0 where
+  ADD : Op
+  SUB : Op
+  SLL : Op
+  SLT : Op
+  SLTU : Op
+  XOR : Op
+  SRL : Op
+  SRA : Op
+  OR : Op
+  AND : Op
+
+pub data Insn : Type 0 where
+  LUI : (rd imm20 : ℕ) → Insn
+  ADDI : (rd rs1 imm12 : ℕ) → Insn
+  LW : (rd rs1 imm12 : ℕ) → Insn
+  SW : (rs2 rs1 imm12 : ℕ) → Insn
+  ALU : Op → (rd rs1 rs2 : ℕ) → Insn
+
+abbrev pub opcode : ℕ → ℕ
+opcode w = w % 128
+abbrev pub rd : ℕ → ℕ
+rd w = w / 2 ^ 7 % 32
+abbrev pub funct3 : ℕ → ℕ
+funct3 w = w / 2 ^ 12 % 8
+abbrev pub rs1 : ℕ → ℕ
+rs1 w = w / 2 ^ 15 % 32
+abbrev pub rs2 : ℕ → ℕ
+rs2 w = w / 2 ^ 20 % 32
+abbrev pub funct7 : ℕ → ℕ
+funct7 w = w / 2 ^ 25 % 128
+
+abbrev pub op_of : (f7 f3 : ℕ) → Option Op
+op_of f7 f3 =
+    cond (eqb f7 0)
+      (cond (eqb f3 0) (Some ADD) (cond (eqb f3 1) (Some SLL) (cond (eqb f3 2) (Some SLT)
+        (cond (eqb f3 3) (Some SLTU) (cond (eqb f3 4) (Some XOR) (cond (eqb f3 5) (Some SRL)
+          (cond (eqb f3 6) (Some OR) (Some AND))))))))
+      (cond (eqb f7 32) (cond (eqb f3 0) (Some SUB) (cond (eqb f3 5) (Some SRA) None)) None)
+
+abbrev pub alu_insn : Option Op → ℕ → Option Insn
+alu_insn None _ = None
+alu_insn (Some op) w = Some (ALU op (rd w) (rs1 w) (rs2 w))
+
+abbrev pub decode : ℕ → Option Insn
+decode w =
+    cond (eqb (opcode w) 0x37) (Some (LUI (rd w) (w / 2 ^ 12 % 2 ^ 20)))
+      (cond (eqb (opcode w) 0x13 && eqb (funct3 w) 0) (Some (ADDI (rd w) (rs1 w) (w / 2 ^ 20 % 2 ^ 12)))
+        (cond (eqb (opcode w) 0x03 && eqb (funct3 w) 2) (Some (LW (rd w) (rs1 w) (w / 2 ^ 20 % 2 ^ 12)))
+          (cond (eqb (opcode w) 0x23 && eqb (funct3 w) 2)
+            (Some (SW (rs2 w) (rs1 w) (funct7 w * 32 + rd w)))
+            (cond (eqb (opcode w) 0x33) (alu_insn (op_of (funct7 w) (funct3 w)) w) None))))
+
+-- Executing
+
+-- A 12-bit immediate, sign-extended to 32 bits
+abbrev pub sext12 : ℕ → ℕ
+sext12 n = cond (ltb n 2048) n (n + (2 ^ 32 - 4096))
+
+-- Signed order is unsigned order with the sign bit flipped.
+abbrev pub flip : ℕ → ℕ
+flip x = word (x + 2 ^ 31)
+
+-- An arithmetic shift fills the top `k` bits with the sign.
+abbrev pub sra : ℕ → ℕ → ℕ
+sra x k = cond (ltb x (2 ^ 31)) (x / 2 ^ k) (x / 2 ^ k + (2 ^ 32 - 2 ^ (32 - k)))
+
+abbrev pub alu : Op → ℕ → ℕ → ℕ
+alu ADD x y = word (x + y)
+alu SUB x y = word (x + 2 ^ 32 - y)
+alu SLL x y = word (x * 2 ^ (y % 32))
+alu SLT x y = cond (ltb (flip x) (flip y)) 1 0
+alu SLTU x y = cond (ltb x y) 1 0
+alu XOR x y = bit_xor x y
+alu SRL x y = x / 2 ^ (y % 32)
+alu SRA x y = sra x (y % 32)
+alu OR x y = bit_or x y
+alu AND x y = bit_and x y
+
+abbrev pub next : State → ℕ
+next s = word (s.pc + 4)
+
+abbrev pub write : State → ℕ → ℕ → State
+write s r v = record { pc = next s; regs = update s.regs r v; mem = s.mem }
+
+abbrev pub address : State → (base imm12 : ℕ) → ℕ
+address s base imm = word (reg s base + sext12 imm)
+
+abbrev pub exec : Insn → State → Option State
+exec (LUI d imm) s = Some (write s d (imm * 2 ^ 12))
+exec (ADDI d a imm) s = Some (write s d (word (reg s a + sext12 imm)))
+exec (LW d a imm) s =
+    let at = address s a imm in
+    cond (eqb (at % 4) 0) (Some (write s d (word_at s.mem (at / 4)))) None
+exec (SW b a imm) s =
+    let at = address s a imm in
+    cond (eqb (at % 4) 0)
+      (Some (record { pc = next s; regs = s.regs; mem = update s.mem (at / 4) (reg s b) })) None
+exec (ALU op d a b) s = Some (write s d (alu op (reg s a) (reg s b)))
+
+abbrev pub exec_decoded : Option Insn → State → Option State
+exec_decoded None _ = None
+exec_decoded (Some i) s = exec i s
+
+-- `None`: the instruction traps or is outside the subset.
+abbrev pub step : State → Option State
+step s = cond (eqb (s.pc % 4) 0) (exec_decoded (decode (word_at s.mem (s.pc / 4))) s) None
+
+abbrev pub and_then : Option State → (State → Option State) → Option State
+and_then None _ = None
+and_then (Some s) f = f s
+
+abbrev pub run : ℕ → State → Option State
+run zero s = Some s
+run (suc n) s = and_then (step s) (run n)
