@@ -46,6 +46,28 @@ save time. `--no-repeat` skips the second build that checks that the bitstreams
 are reproducible. It is for quick trials only: a run with it does not check the
 reproducibility claim.
 
+### How long it takes
+
+Measured for M5 on one 14-core Apple-silicon Mac that was shared with other
+heavy jobs (load average 40 to 140 on 14 cores), so an idle machine should be
+several times faster:
+
+| Step | Native (Homebrew) | Container (linux/arm64 VM on the same Mac) |
+|---|---|---|
+| `docker build` | - | 2568 s (most of it the 1.1 GB download and unpacking) |
+| `m2-build`, `m2-repeat` | 169 s, 238 s | 234 to 261 s |
+| `m2-gatesim` | 531 s | 862 s |
+| `m2-equiv` | 2277 s | RESULT_DOCKER_M2_EQUIV |
+| `m5-build`, `m5-repeat` | 204 to 260 s, 230 s | 139 to 231 s |
+| `m5-gatesim` | not completed through `reproduce.sh` (section 5.3); prover estimates about 60 min under this load | stopped after 6 of 16 runs, about 30 min (section 5.3) |
+| `m5-equiv` | not completed through `reproduce.sh` (section 5.3); prover reports about 25 min idle | not run (section 5.3) |
+| `rvformal` | 180 s | 351 s |
+
+The long steps are the two equivalence proofs (with their broken-netlist runs)
+and the M5 gate-level simulation. To stay within an hour, run `m2`, `m5` and
+`rvf` at the same time (three terminals or three containers) on a machine with
+8 or more free cores.
+
 ## 2. What is pinned
 
 `proofs/repro/Dockerfile` pins every input. The build stops if a checksum differs.
@@ -124,8 +146,8 @@ times longer than on an idle machine. The full logs are not committed.
 
 `reproduce.sh all` from a fresh clone at `8e61d33`. That commit did not yet have
 the M5 proof and simulation scripts, so those two lines are FAIL "not in this
-checkout" here; that is the intended behaviour for a missing step. The M5 lines
-from a later commit are in RESULT_NATIVE_M5_REF.
+checkout" here; that is the intended behaviour for a missing step. What is known
+about the M5 lines is in section 5.3.
 
 ```
 item           result    sec  detail
@@ -156,7 +178,6 @@ e2420eadd1393cd226795c5bf3c2e6b814d61cc0fa9af9026fd55b40a3c090e4  build/fpga/sor
 (The extra spaces after `cover` were a cosmetic bug in the detail text, since
 fixed.) `proofchip.bin` is a copy of `fib.bin`, so the two hashes are equal.
 
-RESULT_NATIVE_M5
 
 ### 5.2 Container (`proofchip-repro`, linux/arm64)
 
