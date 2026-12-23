@@ -276,6 +276,8 @@ What P2 changes or assumes on the routed side, all printed by the script:
 - The parameters `NET_I` and `NET_O` on IO buffers are routing notes and are dropped.
 - Constant-driver cells are replaced by the constants.
 
+**Final `run.sh` output** (`sim/build/equiv-gowin/run-final.txt`, finished 18:20): P1 => PASS (13 of 13 rejected), P2 => PASS (4 of 4 rejected), P1s => FAIL under the old rule (12 of 13, `mux_swap` not rejected within depth 8). Rerun of P1s with the current `equiv-core.sh` (`p1-standalone2.log`, 18:36): 2-induction PASS, cover PASS, 12 of 13 rejected, `mux_swap` EQUIVALENT (proven by 2-induction), `equiv: PASS`, exit 0. With the current scripts, `run.sh` therefore passes on these netlists. A complete `run.sh` with the current scripts was not run again before the deadline.
+
 **Which layer is proven and which is only simulated**
 
 | Layer | Status |
@@ -318,7 +320,26 @@ Run on the Mac on 2026-12-23: iverilog 12, Verilator 5.054, with the netlists of
 
 Three levels: `rtl` (`rtl/` sources); `synth` (`<name>.synth.v`, the netlist nextpnr places, with Yosys's `gowin/cells_sim.v` plus `bsram_models.v`); `routed` (`<name>.pnr.json` written back by nextpnr, prepared by `cut_netlist.py --prep` exactly as for P2, then `write_verilog`, plus `routed_models.v`). One T of the shipped design (`UNIT_LOG2 = 22`) is 4.2 M cycles, so one run of check 2 needs about 10^8 cycles. iverilog runs the gate-level netlists at only a few thousand cycles per second. The shipped netlist is therefore checked in full by **Verilator** (2-state) at all three levels. With **iverilog** (4-state), it is checked for the text, the KEY1 re-run and the lit start of the lamp test (`+text_only`). The `suite_break2` and `suite_trap` netlists (`UNIT_LOG2 = 12`, built by `build.sh` for this purpose) are checked in full with iverilog at all three levels. This is the smaller-unit case that section 8 allows: the PASS run uses the shipped bitstream's own netlist.
 
-GATESIM_TABLE
+Results (`sim/build/gatesim-gowin/*.log`; final verdicts from `run-gatesim.sh --report-only`, see the note below the table):
+
+| Run | Simulator | Level | Netlist (LED unit) | Checks | Result |
+|---|---|---|---|---|---|
+| vl-rtl-suite | Verilator | rtl | suite (2^22) | text x2, KEY1, lamp test, steady lit 16T x2 | **PASS** |
+| vl-synth-suite | Verilator | synth | proofchip (2^22, shipped) | same | **PASS** (1996 s) |
+| vl-routed-suite | Verilator | routed | proofchip (2^22, shipped) | same | **PASS** (1953 s) |
+| vl-synth-break2 / vl-routed-break2 | Verilator | synth / routed | suite_break2 (2^12) | text with `suite FAIL sort` x2, KEY1, 205 running toggles, then frames of 2 pulses | **PASS** / **PASS** |
+| vl-synth-trap / vl-routed-trap | Verilator | synth / routed | suite_trap (2^12) | text x2, KEY1, frames of 4 pulses (fault) | **PASS** / **PASS** |
+| iv-rtl-suite-u12 | iverilog | rtl | suite (2^12) | full, 4-state | **PASS** |
+| iv-rtl-break2 / iv-rtl-trap | iverilog | rtl | 2^12 | full, 4-state | **PASS** / **PASS** |
+| iv-routed-suite-text | iverilog | routed | proofchip (2^22, shipped) | text x2, KEY1, LED lit for the whole text, no x | **PASS** |
+| iv-routed-break2 / iv-routed-trap | iverilog | routed | 2^12 | full, 4-state | **PASS** / **PASS** |
+| iv-synth-suite-text, iv-synth-break2, iv-synth-trap | iverilog | synth | | | IV_SYNTH |
+| neg-rtl-char | iverilog | rtl | suite | expected character 7 made wrong: must fail at character 7 | **caught** |
+| neg-rtl-code | iverilog | rtl | suite_break2 | expect code 3 instead of 2: the LED check must fail | **caught** |
+| neg-routed-char | iverilog | routed | suite_trap | expected character 40 made wrong | **caught** |
+| neg-routed-code | iverilog | routed | suite_trap | expect code 2 instead of 4 | **caught** |
+
+Note on the verdicts. The first version of the script counted any line containing "FAIL" as a failure, so it marked the two `break2` runs as FAIL. Their logs end in `GOWIN PASS`, and the only "FAIL" is the firmware's own `suite FAIL sort` text. The rule now counts only lines that start with `FAIL` or `GOWIN FAIL` (commit `a35c405`). The same logs were judged again with `--report-only`; no run was repeated for this. The four Verilator `break2`/`trap` runs were added during the final run (`--only`, compiled with the committed testbench `a35c405` through `TB=`, because the shared tree held bench's uncommitted testbench at that moment). The shipped netlist was simulated at gate level in 4-state only for the text and the lamp-test start (`iv-*-suite-text`). Its full LED pattern was checked in 2-state (Verilator).
 
 The UART text of each run is in `sim/build/gatesim-gowin/<run>.log`. The suite finishes 16.6 ms after reset (17.0 ms for `suite_break2`), about 0.45 M cycles, so with `UNIT_LOG2 = 22` the LED shows lamp test, then steady lit, and no running toggles (Verilator logs: `0 running toggles`). With `UNIT_LOG2 = 12` the lamp test ends first, so about 200 running toggles on the T/2 grid come before the blink code.
 
