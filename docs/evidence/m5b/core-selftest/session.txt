@@ -1,0 +1,7 @@
+date: 2026-12-23T18:58:43Z
+commit: c43bb13
+host: Darwin arm64
+openFPGALoader: openFPGALoader v1.2.0
+bitstream sha256: e0ebb3f6ce184d7792c232923263a5b134868eabffc3aa1144bc108170a77d1e
+UART_TX pin 47, LED_ACTIVE_LOW 0
+exit: 0

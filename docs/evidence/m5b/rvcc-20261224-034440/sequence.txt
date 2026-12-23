@@ -1,0 +1,2 @@
+b3 03:44:41 163876aed477bb24 want=PASS (lamp test, then steady lit)
+b3 (03:44:41): user observed blink then steady on = PASS, 8 images.

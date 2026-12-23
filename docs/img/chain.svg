@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="880" viewBox="0 0 1200 880" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="880" fill="#FAF9F5"/>
+  <text x="60" y="62" font-size="30" font-weight="700" fill="#141413">From a Rattle-proven compiler to an LED on a real FPGA</text>
+  <text x="60" y="96" font-size="17" fill="#5E5D59">Each link is proven, tested or trusted, as labelled. The chain is checked link by link; it is not one end-to-end proof.</text>
+
+  <!-- legend -->
+  <g font-size="15" fill="#141413">
+    <rect x="60" y="118" width="16" height="16" rx="3" fill="#788C5D"/><text x="84" y="131">proven</text>
+    <rect x="160" y="118" width="16" height="16" rx="3" fill="#D97757"/><text x="184" y="131">tested</text>
+    <rect x="258" y="118" width="16" height="16" rx="3" fill="#B0AEA5"/><text x="282" y="131">trusted</text>
+    <rect x="366" y="118" width="16" height="16" rx="3" fill="#141413"/><text x="390" y="131">observed on hardware</text>
+  </g>
+
+  <!-- spine -->
+  <line x1="150" y1="170" x2="150" y2="790" stroke="#D1CFC5" stroke-width="4"/>
+
+  <!-- row template: node box at x=60..240, badge, text -->
+  <g font-size="17">
+    <!-- 1 -->
+    <rect x="60" y="164" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="191" text-anchor="middle" font-weight="700" fill="#141413">Expression</text>
+    <text x="150" y="211" text-anchor="middle" font-size="14" fill="#5E5D59">82 test programs</text>
+    <rect x="270" y="172" width="104" height="30" rx="15" fill="#788C5D"/><text x="322" y="193" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">PROVEN</text>
+    <text x="392" y="193" fill="#141413"><tspan font-weight="700">rvcc, a compiler written in Rattle:</tspan> its code computes the expression, proved</text>
+    <text x="392" y="215" font-size="14" fill="#5E5D59">On Rattle's RV32I model (docs/m4.md, A1). Parser tested; the 7-word prologue and epilogue trusted.</text>
+
+    <!-- 2 -->
+    <rect x="60" y="248" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="275" text-anchor="middle" font-weight="700" fill="#141413">RV32I machine code</text>
+    <text x="150" y="295" text-anchor="middle" font-size="14" fill="#5E5D59">rvcc output</text>
+    <rect x="270" y="256" width="104" height="30" rx="15" fill="#D97757"/><text x="322" y="277" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">TESTED</text>
+    <text x="392" y="277" fill="#141413"><tspan font-weight="700">Rattle's RV32I model agrees with the core</tspan></text>
+    <text x="392" y="299" font-size="14" fill="#5E5D59">60,000 random programs, 0 mismatches (xcheck, A3). The main gap: no theorem joins the two.</text>
+
+    <!-- 3 -->
+    <rect x="60" y="332" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="359" text-anchor="middle" font-weight="700" fill="#141413">Core RTL</text>
+    <text x="150" y="379" text-anchor="middle" font-size="14" fill="#5E5D59">proofchip_core.v</text>
+    <rect x="270" y="340" width="104" height="30" rx="15" fill="#788C5D"/><text x="322" y="361" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">PROVEN</text>
+    <text x="392" y="361" fill="#141413"><tspan font-weight="700">Core matches RV32I:</tspan> 44 of 44 riscv-formal checks</text>
+    <text x="392" y="383" font-size="14" fill="#5E5D59">Bounded, 20 to 30 cycles from reset. Gaps: fetch address vs PC, illegal/ECALL, FENCE.</text>
+
+    <!-- 4 -->
+    <rect x="60" y="416" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="443" text-anchor="middle" font-weight="700" fill="#141413">Gowin netlist</text>
+    <text x="150" y="463" text-anchor="middle" font-size="14" fill="#5E5D59">yosys synth_gowin</text>
+    <rect x="270" y="424" width="104" height="30" rx="15" fill="#788C5D"/><text x="322" y="445" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">PROVEN</text>
+    <text x="392" y="445" fill="#141413"><tspan font-weight="700">Netlist = RTL:</tspan> equivalence by 2-induction, unbounded</text>
+    <text x="392" y="467" font-size="14" fill="#5E5D59">Rerun on the batch-0 build; 12 of 13 sabotaged netlists rejected (the 13th is a known equivalent mutant).</text>
+
+    <!-- 5 -->
+    <rect x="60" y="500" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="527" text-anchor="middle" font-weight="700" fill="#141413">Routed design</text>
+    <text x="150" y="547" text-anchor="middle" font-size="14" fill="#5E5D59">nextpnr, 27 MHz</text>
+    <rect x="270" y="508" width="104" height="30" rx="15" fill="#D97757"/><text x="322" y="529" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">TESTED</text>
+    <text x="392" y="529" fill="#141413"><tspan font-weight="700">Place and route:</tspan> routed-netlist simulation (M5 build); Fmax 32.0 to 34.3 MHz</text>
+    <text x="392" y="551" font-size="14" fill="#5E5D59">On-chip checker, RTL simulation: 82 of 82 pass, 4 of 4 sabotaged variants caught.</text>
+
+    <!-- 6 -->
+    <rect x="60" y="584" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="611" text-anchor="middle" font-weight="700" fill="#141413">Bitstream</text>
+    <text x="150" y="631" text-anchor="middle" font-size="14" fill="#5E5D59">gowin_pack</text>
+    <rect x="270" y="592" width="104" height="30" rx="15" fill="#B0AEA5"/><text x="322" y="613" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">TRUSTED</text>
+    <text x="392" y="613" fill="#141413"><tspan font-weight="700">Packer and loader:</tspan> open-source tools, not verified here</text>
+    <text x="392" y="635" font-size="14" fill="#5E5D59">Every load must end "DONE" and "CRC check: Success", or the scripts stop.</text>
+
+    <!-- 7 -->
+    <rect x="60" y="668" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+    <text x="150" y="695" text-anchor="middle" font-weight="700" fill="#141413">Silicon</text>
+    <text x="150" y="715" text-anchor="middle" font-size="14" fill="#5E5D59">Gowin GW1NSR-4C</text>
+    <rect x="270" y="676" width="104" height="30" rx="15" fill="#B0AEA5"/><text x="322" y="697" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">TRUSTED</text>
+    <text x="392" y="697" fill="#141413"><tspan font-weight="700">The chip itself</tspan> behaves as its cell models say</text>
+    <text x="392" y="719" font-size="14" fill="#5E5D59">Sipeed Tang Nano 4K, USB-C only, SRAM load (nothing written to flash).</text>
+
+    <!-- 8 -->
+    <rect x="60" y="752" width="180" height="64" rx="10" fill="#141413"/>
+    <text x="150" y="780" text-anchor="middle" font-weight="700" fill="#FAF9F5">LED steady on</text>
+    <text x="150" y="801" text-anchor="middle" font-size="14" fill="#D1CFC5">on the board</text>
+    <rect x="270" y="760" width="104" height="30" rx="15" fill="#141413"/><text x="322" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">OBSERVED</text>
+    <text x="392" y="781" fill="#141413"><tspan font-weight="700">82 of 82 images</tspan> gave the expected value, on real hardware</text>
+    <text x="392" y="803" font-size="14" fill="#5E5D59">Values from an independent evaluator. Two full runs; a corrupted bitstream was caught both times.</text>
+  </g>
+</svg>

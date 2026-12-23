@@ -1,0 +1,18 @@
+proofchip_tangnano4k on GW1NSR-LV4CQN48PC6/I5 (GW1NS-4), constraint 27 MHz, nextpnr seed 1
+From synthesis, place and route and nextpnr's timing model. Not measured on a board.
+
+build         LUT4            DFF             ALU             MUX2_LUT5       BSRAM           IOB                      Fmax
+proofchip     2749/4608 60%   183/3456 5%     370/3456 11%    968/2304 42%    6/10 60%        7/124 6%            37.20 MHz
+
+Timing met at 27 MHz for every build (nextpnr timing model, slowest grade C6).
+
+UART_TX pin 47, LED_ACTIVE_LOW 0
+proofchip.fs is the bitstream to load (suite firmware, LED unit 2^22 cycles).
+
+sha256:
+e0ebb3f6ce184d7792c232923263a5b134868eabffc3aa1144bc108170a77d1e  proofchip.fs
+
+Yosys 0.72+post (git sha1 ce77108c5df1b0fb4cbe2edbc2953d702f792bff, Release, AppleClang clang++ 17.0.0.17000604)
+nextpnr-himbaechel "nextpnr-himbaechel" -- Next Generation Place and Route (Version )
+apicula (gowin_pack) 0.36
+riscv64-elf-gcc (GCC) 16.2.0

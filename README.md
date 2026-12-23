@@ -12,7 +12,7 @@
 ![built with](https://img.shields.io/badge/built%20with-Claude%20Opus%205.6-141413)
 ![language](https://img.shields.io/badge/HDL-Verilog--2005-5E5D59)
 
-[Why this exists](#why-this-exists) | [What is proved](#what-is-proved) | [Evidence](#evidence) | [How Claude built it](#how-claude-opus-56-built-it) | [Quick start](#quick-start) | [Limits](#limits-and-roadmap)
+[On real hardware](#on-real-hardware) | [Why this exists](#why-this-exists) | [What is proved](#what-is-proved) | [Evidence](#evidence) | [How Claude built it](#how-claude-opus-56-built-it) | [Quick start](#quick-start) | [Limits](#limits-and-roadmap)
 
 </div>
 
@@ -23,8 +23,25 @@
 This project was submitted to the Claude community showcase on 22 December 2026. The repository as submitted is
 tagged [`showcase-submission`](https://github.com/Vivek0712/proof-chip/tree/showcase-submission) (commit `b88c008`):
 the RV32I core, its 44 riscv-formal proofs and the README. Everything merged after that tag was added later: the
-iCE40 netlist equivalence proofs (M2), the AWS F2 build (M3), the Rattle-proven RV32I compiler (M4) and the
-Tang Nano 4K board work (M5).
+iCE40 netlist equivalence proofs (M2), the AWS F2 build (M3), the Rattle-proven RV32I compiler (M4), the
+Tang Nano 4K board work (M5) and the first hardware run (M5b).
+
+## On real hardware
+
+<img src="docs/img/board-pass.jpg" alt="Tang Nano 4K on USB-C, user LED steady on: PASS." width="260" align="right">
+
+On 24 December 2026 the proved core ran on a real FPGA, a Sipeed Tang Nano 4K powered and loaded over USB-C:
+
+- **82 of 82 programs from a Rattle-proven compiler gave the expected value on the board.** The compiler is `rvcc`, written in Rattle with a proof that its code computes the expression ([M4](docs/m4.md)).
+- **A bitstream with one corrupted instruction was caught** with error code 1, wrong result, in both full runs.
+- **The core's C self-test passed:** Fibonacci, bubble sort and prime sieve.
+- **The bitstreams are reproducible.** Rebuilt after the runs, all five are byte-identical.
+
+<br clear="right">
+
+<img src="docs/img/chain.svg" alt="The chain from a Rattle-proven compiler to an LED on a real FPGA, link by link: proven, tested, trusted, and observed on hardware." width="100%">
+
+Every link from the expression `rvcc` compiles to the LED on the FPGA is proved, tested or trusted, as labelled above, and the chain has now run end to end on hardware. It is not one end-to-end proof: the join between Rattle's RV32I model and the core is a test of 60,000 random programs, and the bitstream tools and the silicon are trusted. Details, evidence and how to reproduce it: [docs/m5b.md](docs/m5b.md).
 
 ## In short
 
@@ -194,12 +211,12 @@ Full details: [`docs/design.md`](docs/design.md).
 
 | Path | Contents |
 |---|---|
-| `rtl/` | The processor, `proofchip_core.v` |
+| `rtl/` | The processor, `proofchip_core.v`, and its FPGA tops (`rtl/gowin/`, `rtl/fpga/`, `rtl/f2/`) |
 | `proofs/` | RVFI wrapper and the proof sanity checks |
 | `contracts/` | The frozen proof contract: check configuration and gate script (owner-only) |
-| `sim/` | Directed simulation testbench |
+| `sim/` | Simulation testbenches, FPGA builds and the board scripts (`sim/gowin/`) |
 | `tests/review/` | Extra properties written by the reviewer |
-| `docs/` | Design, proof status, independent review, README images |
+| `docs/` | Design, proof status, reviews, one document per milestone, board evidence (`docs/evidence/`) |
 | `.github/` | CI: the required `proofs` check |
 
 ---
@@ -210,14 +227,14 @@ Like Rattle, Proof chip states plainly what is not proved:
 
 - **Bounded.** The proofs cover 20 to 30 cycles from reset. They are not unbounded proofs.
 - **Three known gaps,** each found and written down by Claude's proof engineer: the instruction-fetch address is not compared with the reported PC; illegal and SYSTEM instructions are not checked (ECALL running as a no-op would pass); FENCE has no check. Directed simulation covers these areas, which is weaker than a proof.
-- **Simulation and proof only.** The core has not been built for an FPGA or in silicon.
+- **FPGA, not silicon.** The core runs on a Gowin GW1NSR-4C ([M5b](docs/m5b.md)), with the Gowin netlist proved equal to the RTL. Place and route, the bitstream tools and the chip are tested or trusted, not proved. It has not been made in silicon.
 - **Five planted bugs** show the proof catches real bugs. They do not show that every bug is caught.
 
 Next:
 
 1. Strengthen the contract with riscv-formal's `bus_*` and illegal-instruction checks.
 2. Run the C program suite in CI next to the proof.
-3. Synthesise for an FPGA board and run the same programs on hardware.
+3. ~~Synthesise for an FPGA board and run the same programs on hardware.~~ Done in [M5b](docs/m5b.md). Next: the byte-for-byte UART report from the board, and a proof that joins Rattle's RV32I model to riscv-formal's.
 
 ## Licence
 

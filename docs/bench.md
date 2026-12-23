@@ -1,9 +1,15 @@
 # Bench guide: proofchip on your Tang Nano 4K
 
-This is the step-by-step guide for the first runs on the real board. Nothing in
-it has been tried on hardware yet: no board was attached when it was written.
-Everything below was checked in simulation only (section 7), and every pin and
-header position comes from the Sipeed pinout image cited in section 2.
+This is the step-by-step guide for the runs on the real board. It was written
+before a board was attached. Step 1 has since been done on a real Tang Nano 4K
+(24 Dec 2026): the self-test passed, and the board facts it found are in
+[m5b.md](m5b.md), section 4. Steps 3 to 5 (soldering, external LEDs, the
+UART) have not been tried on hardware yet. Every pin and header position comes
+from the Sipeed pinout image cited in section 2.
+
+**Use `sim/gowin/bench-run.sh` for step 1.** It builds with `LED_ACTIVE_LOW=0`,
+the polarity the board turned out to have, and saves the evidence. Use a short
+USB-C *data* cable: a worn cable made every load fail.
 
 What you need: the Sipeed Tang Nano 4K, a USB-C cable, the two male pin
 headers, a soldering iron (about 25 W) with flux and solder, a breadboard,
@@ -46,9 +52,11 @@ the design works.
    wired to pin 14, check the silkscreen for which one) to run the suite
    again: the lamp test starts over.
 
-**Reading the polarity.** Sipeed does not say whether the on-board LED lights
-when pin 10 is high or low, so the design assumes "low = lit"
-(`LED_ACTIVE_LOW=1`). The first second after every load or KEY1 press is a lamp
+**Reading the polarity.** The on-board LED is **active high**: checked on the
+bench, [m5b.md](m5b.md). `bench-run.sh` builds for that. A plain `build.sh`
+keeps the RTL default, "low = lit" (`LED_ACTIVE_LOW=1`), and then shows the
+inverted pattern below. Sipeed does not say which it is, which is why the
+design was made readable either way. The first second after every load or KEY1 press is a lamp
 test, lit then dark. If you see dark-then-lit followed by steady dark, the
 polarity is the other way round. That still counts as PASS: a FAIL repeats, and
 a PASS never does. Please note which one you saw. It is the one board fact the
@@ -334,7 +342,11 @@ Fmax 36.54 MHz against the 27 MHz clock (nextpnr timing model, seed 1),
 one in the build before the LEDs were added (same sha256 of its Verilog text),
 so the core proof (P1) is not affected by this change.
 
-Not checked: anything on the real board, the on-board LED polarity, the LED
+Checked on the real board (24 Dec 2026, [m5b.md](m5b.md)): step 1, the SRAM
+load, the on-board LED and its polarity (active high), and that the BL702 has
+no UART to the FPGA.
+
+Not checked: the external LEDs and the UART on the board, the LED
 colours' real forward voltages, whether the camera DVP lines have pull-ups or
 series resistors, the header positions against the real board (they
 come from the B1 bitmap only; the independent review could not check them
