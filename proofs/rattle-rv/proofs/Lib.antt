@@ -5,6 +5,8 @@ pub mod Machine
 pub mod Gen
 pub mod Step
 pub mod Words
+-- The goals that the default tactic leaves
+pub mod Answers
 
 from Rattle.core.specs.Lemmas.Auto use auto
 

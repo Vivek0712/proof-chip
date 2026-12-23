@@ -1,0 +1,137 @@
+-- Answers to the goals that the default tactic leaves. The reasoning is in the lemmas that they cite.
+from RattleGenerated.Prelude use ThisTarget
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.rvc.crate.needs {𝓁} as needs
+from Rattle.rvc.crate.proofs.Gen use computes
+from Rattle.rvc.crate.proofs.Step use
+    exec-addi, exec-alu, exec-lui, exec-lw, exec-sw, sra-negative, view-store, view-write
+from Rattle.rvc.crate.proofs.Words use emit-bin, emit-const, emit-var, load-in, load-out, read-in, read-out
+from Rattle.rvc.specs.Compile use Computes, apply, eval, gen
+from Rattle.rvc.specs.Interpret use InRange, listed, view
+from native.List use get_or, length, set
+from Rattle.rvc.types use Bin
+from std.List use ◌++◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub compile-returns : needs.compile-returns-goal
+compile-returns known =
+    let e = known.args.expr.now in
+    subst (λ code. Computes code e)
+      (sym (known.emit.ensures.value ∙ ap (λ old. old ++ gen e 0) known.new-out.ensures.value))
+      (computes e known.requires)
+
+pub emit-returns : needs.emit-returns-goal
+emit-returns known = elim known.match-expr.branch [
+    | inl way ↦
+        emit-const _ _ _ _ _ _ _ _ way.in-Const.is known.rd.is way.wrapping_add.ensures.value
+          way.push.ensures.value way.push-in-Const.ensures.value
+    | inr (inl way) ↦
+        emit-var _ _ _ _ _ _ way.in-Var.is known.rd.is way.ranges-i.i way.push-in-Var.ensures.value
+    | inr (inr way) ↦
+        emit-bin _ _ _ _ _ way.deref-l.result.now way.deref-r.result.now way.in-Bin.field-0 known.args.d _
+          (way.in-Bin.is
+            ∙ ap (λ l. Bin way.in-Bin.field-0 l way.in-Bin.field-2) (sym way.deref-l.ensures.value)
+            ∙ ap (λ r. Bin way.in-Bin.field-0 way.deref-l.result.now r) (sym way.deref-r.ensures.value))
+          way.emit.ensures.value way.emit-in-Bin.ensures.value way.operation.ensures.value
+          way.push-in-Bin.ensures.value
+  ]
+
+pub expr-shift_signed-returns : needs.expr-shift_signed-returns-goal
+expr-shift_signed-returns known =
+    let count : known.args.k % 32 ≡ known.args.k = omega known.requires in
+    rw (known.wrapping_shr-low.ensures.value, known.wrapping_shr.ensures.value, count)
+      (sra-negative known.args.x known.args.k known.if-x-lt2147483648.is known.requires)
+
+pub expr-eval-returns : needs.expr-eval-returns-goal
+expr-eval-returns known = elim known.match-expr.branch [
+    | inl way ↦ rw (way.value-is, way.in-Const.is) (omega way.ranges-n.n)
+    | inr (inl way) ↦
+        let index : way.i.result ≡ way.in-Var.field-0 % 256 = omega (way.i.is, way.ranges-i.i) in
+        way.value-is ∙ elim way.if-i-len.branch [
+          | inl there ↦
+              rw (there.value-is, way.in-Var.is, sym index)
+                (sym (read-in known.args.inputs.now way.i.result _ there.element-inputs.is))
+          | inr past ↦
+              rw (past.value-is, way.in-Var.is, sym index)
+                (sym (read-out known.args.inputs.now way.i.result
+                      (subst (λ n. n ≤ way.i.result) way.len.ensures.value past.if-i-len.is)))
+        ]
+    | inr (inr way) ↦
+        rw (way.value-is, way.apply.ensures.value, way.eval-x.ensures.value, way.eval-y.ensures.value,
+            way.in-Bin.is, way.deref-l.ensures.value, way.deref-r.ensures.value)
+          refl
+  ]
+
+pub machine-write-returns : needs.machine-write-returns-goal
+machine-write-returns known =
+    let end = known.end-m in
+    ( refl,
+      view-write known.args.m.old known.args.m.new known.args.rd known.args.value
+        (omega (known.requires, known.ranges.m-regs-length))
+        (ap (λ m. m.pc) end ∙ known.wrapping_add-pc.ensures.value) (ap (λ m. m.regs) end)
+        (ap (λ m. m.mem) end) )
+
+pub machine-load-returns : needs.machine-load-returns-goal
+machine-load-returns known =
+    let xs = known.args.mem.now in
+    let i = known.index.result in
+    subst (λ j. known.if-index-len.value ≡ get_or xs j 0 % 2 ^ 32) known.index.is
+      (elim known.if-index-len.branch [
+        | inl there ↦
+            there.value-is ∙ load-in xs i there.element-mem.value there.element-mem.is there.ranges-mem.value
+        | inr past ↦
+            past.value-is
+            ∙ load-out xs i (subst (λ n. n ≤ i) known.len.ensures.value past.if-index-len.is)
+      ])
+
+pub machine-read-returns-then-r-ge32 : needs.machine-read-returns-then-r-ge32-goal
+machine-read-returns-then-r-ge32 known = elim known.after-if-r-eq0-2.branch [
+    | inl way ↦ rw way.if-r-eq0.is refl
+    | inr way ↦
+        let none = load-out known.args.regs.now known.args.r (omega (way.if-r-ge32.is, known.ranges.regs-length)) in
+        grind only (none)
+  ]
+
+pub machine-read-returns : needs.machine-read-returns-goal
+machine-read-returns known =
+    let here = load-in known.args.regs.now known.args.r known.element-regs.value known.element-regs.is known.ranges-regs.value in
+    grind only (here, known.if-r-eq0.is)
+
+pub machine-execute-returns-clause-next : needs.machine-execute-returns-clause-next-goal
+machine-execute-returns-clause-next known _ =
+    let old = known.args.m.old in
+    let new = known.args.m.new in
+    let insn = known.args.insn in
+    elim known.match-insn.branch [
+      | inl way ↦
+          exec-lui insn (view old) (view new) _ _ _ way.in-Lui.is
+            (subst InRange way.in-Lui.is known.requires).1 way.wrapping_shl.ensures.value way.write.ensures.value.1
+      | inr (inl way) ↦
+          exec-addi insn (view old) (view new) _ _ _ _ _ _ way.in-Addi.is way.read.ensures.value
+            way.sign_extend.ensures.value way.wrapping_add-value.ensures.value way.write-in-Addi.ensures.value.1
+      | inr (inr (inl way)) ↦
+          exec-alu insn (view old) (view new) _ _ _ _ _ _ _ way.in-Alu.is way.read-in-Alu.ensures.value
+            way.read-in-Alu-2.ensures.value way.alu-value.ensures.value way.write-in-Alu.ensures.value.1
+      | inr (inr (inr (inl way))) ↦
+          exec-lw insn (view old) (view new) _ _ _ _ _ _ _ way.in-Lw.is way.read-in-Lw.ensures.value
+            way.sign_extend-in-Lw.ensures.value way.wrapping_add-at.ensures.value way.if-at-ne0.is
+            (way.load-value.ensures.value
+              ∙ ap (λ xs. get_or xs (way.wrapping_add-at.result / 4) 0 % 2 ^ 32) way.deref.ensures.value)
+            way.write-in-Lw.ensures.value.1
+      | inr (inr (inr (inr way))) ↦
+          let at = way.wrapping_add-at-in-Sw.result in
+          let v = way.read-value.result in
+          let end = way.end-m in
+          let index : way.index.result ≡ at / 4 = way.index.is in
+          let stored : new.mem ≡ set old.mem (at / 4) v =
+            ap (λ m. m.mem) end ∙ sym way.deref_mut.ensures.after ∙ way.end-value
+              ∙ ap (λ xs. set xs way.index.result v) way.deref_mut.ensures.before
+              ∙ ap (λ i. set old.mem i v) index in
+          exec-sw insn (view old) (view new) _ _ _ _ _ at v way.in-Sw.is way.read-in-Sw.ensures.value
+            way.sign_extend-in-Sw.ensures.value way.wrapping_add-at-in-Sw.ensures.value way.if-at-ne0-in-Sw.is
+            way.read-value.ensures.value
+            (view-store old new (at / 4) v (omega (way.if-index-len.is, way.len.ensures.value, index))
+              (ap (λ m. m.pc) end ∙ way.wrapping_add-pc.ensures.value) (ap (λ m. m.regs) end) stored)
+    ]

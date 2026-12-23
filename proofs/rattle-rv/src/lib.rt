@@ -10,7 +10,7 @@ pub mod machine;
 
 use expr::{BinOp, Expr};
 
-ghost { from Rattle.rvc.specs.Compile use Computes, gen, gen_op, need };
+ghost { from Rattle.rvc.specs.Compile use Computes, enc_r, gen, gen_op, need };
 
 /// Straight-line code that leaves the value of `expr` in `a0`, wherever it is loaded.
 #[total]
@@ -70,7 +70,7 @@ fn operation(op: BinOp, d: u32) -> u32
 #[total]
 fn register_form(funct7: u32, rs2: u32, rs1: u32, funct3: u32, rd: u32) -> u32
     requires { (funct7 < 128) × (rs2 < 32) × (rs1 < 32) × (funct3 < 8) × (rd < 32) }
-    ensures { result ≡ specs.Compile.enc_r funct7 rs2 rs1 funct3 rd }
+    ensures { result ≡ enc_r funct7 rs2 rs1 funct3 rd }
 {
     funct7 * 0x200_0000 + rs2 * 0x10_0000 + rs1 * 0x8000 + funct3 * 4096 + rd * 128 + 0x33
 }

@@ -1,5 +1,5 @@
 -- How the interpreter's machine stands for a state of the model.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.rvc.specs.RV32I use ADDI, ALU, Insn, LUI, LW, SW, State, step, update
 from Rattle.rvc.types use machine-Machine as Machine
 from native.List use get_or, length
@@ -17,9 +17,9 @@ StoresBeyond m =
     (t : State) × (step (view m) ≡ Some t)
     × (i : ℕ) × (v : ℕ) × (length m.mem ≤ i) × (t.mem ≡ update (view m).mem i v)
 
--- The fields that a decoded instruction has: registers below 32, and 12-bit immediates.
+-- The fields that a decoded instruction has: a destination below 32, and an immediate of 20 or 12 bits.
 abbrev pub InRange : Insn → Type 0
-InRange (LUI d _) = d < 32
+InRange (LUI d imm) = (d < 32) × (imm < 2 ^ 20)
 InRange (ADDI d _ imm) = (d < 32) × (imm < 4096)
 InRange (LW d _ imm) = (d < 32) × (imm < 4096)
 InRange (SW _ _ imm) = imm < 4096

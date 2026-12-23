@@ -3,6 +3,7 @@
 use crate::expr::shift_signed;
 use core::marker::Model;
 
+ghost { from native.List use get_or };
 ghost { use Rattle.rvc.specs.RV32I as rv };
 ghost { from Rattle.rvc.specs.Interpret use StoresBeyond, InRange, view };
 

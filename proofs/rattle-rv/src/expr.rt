@@ -1,6 +1,8 @@
 //! The source language, and what an expression means.
 
+ghost { use Rattle.rvc.specs.Compile as spec };
 ghost { from Rattle.rvc.specs.Compile use need };
+ghost { from Rattle.rvc.specs.RV32I use sra };
 ghost { from Rattle.rvc.specs.Interpret use listed };
 
 /// The order of the variants matters to nothing but the reader. `specs/Compile.antt` uses the names.
@@ -45,7 +47,7 @@ pub fn fits(expr: &Expr, left: u32) -> bool
 
 #[total]
 pub fn apply(op: BinOp, x: u32, y: u32) -> u32
-    ensures { result ≡ specs.Compile.apply op x y }
+    ensures { result ≡ spec.apply op x y }
 {
     match op {
         BinOp::Add => x.wrapping_add(y),
@@ -63,7 +65,7 @@ pub fn apply(op: BinOp, x: u32, y: u32) -> u32
 #[total]
 pub fn shift_signed(x: u32, k: u32) -> u32
     requires { k < 32 }
-    ensures { result ≡ specs.RV32I.sra x k }
+    ensures { result ≡ sra x k }
 {
     let low = x.wrapping_shr(k);
     if x < 0x8000_0000 {
@@ -77,7 +79,7 @@ pub fn shift_signed(x: u32, k: u32) -> u32
 /// Missing inputs are 0.
 #[total]
 pub fn eval(expr: &Expr, inputs: &[u32]) -> u32
-    ensures { result ≡ specs.Compile.eval expr.now (listed inputs.now) }
+    ensures { result ≡ spec.eval expr.now (listed inputs.now) }
 {
     match expr {
         Expr::Const(n) => *n,
