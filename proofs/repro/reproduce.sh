@@ -116,9 +116,9 @@ fi
 # ---- M2: iCE40 ---------------------------------------------------------------
 if [ "$what" != m5 ]; then
     step m2-build sim/fpga/build.sh
-    n=$(ls build/fpga/*.bin 2>/dev/null | wc -l | tr -d ' ')
-    fmax=$(grep -m1 -iE '^fib' build/fpga/report.txt 2>/dev/null | tr -s ' ')
-    verdict m2-build "$n bitstreams in build/fpga/, 12 MHz met${fmax:+; $fmax}"
+    n=$(find build/fpga -maxdepth 1 -name '*.bin' ! -name proofchip.bin 2>/dev/null | wc -l | tr -d ' ')
+    fmax=$(awk '$1 == "fib" { print $8 " MHz (nextpnr), " $10 " MHz (icetime)" }' build/fpga/report.txt 2>/dev/null)
+    verdict m2-build "$n bitstreams; constraint 12 MHz, fib Fmax ${fmax:-unknown}"
     m2_first=$(hashes build/fpga/*.bin)
 
     step m2-gatesim sim/fpga/run-gatesim.sh --no-build
@@ -144,8 +144,9 @@ fi
 # ---- M5: Gowin ---------------------------------------------------------------
 if [ "$what" != m2 ]; then
     step m5-build sim/gowin/build.sh
-    n=$(ls sim/build/gowin/*.fs 2>/dev/null | wc -l | tr -d ' ')
-    verdict m5-build "$n .fs bitstreams in sim/build/gowin/"
+    n=$(find sim/build/gowin -maxdepth 1 -name '*.fs' 2>/dev/null | wc -l | tr -d ' ')
+    fmax=$(awk '$1 == "proofchip" && $NF == "MHz" { print $(NF-1) " MHz" }' sim/build/gowin/report.txt 2>/dev/null)
+    verdict m5-build "$n .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax ${fmax:-unknown}"
     m5_first=$(hashes sim/build/gowin/*.fs)
 
     step m5-gatesim sim/gowin/run-gatesim.sh

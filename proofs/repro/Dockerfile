@@ -5,7 +5,7 @@
 # from github.com. linux/amd64 and linux/arm64 are supported.
 #
 #   docker build -t proofchip-repro proofs/repro
-#   docker run --rm proofchip-repro reproduce all          # clones the repo, runs all
+#   docker run --rm -v "$PWD:/src:ro" proofchip-repro all   # fresh clone of this checkout, run all
 #
 # Base image: Debian 12 (bookworm) with git, make, curl, perl (shasum) and
 # python3 already installed, so that no apt mirror is needed. The default is the

@@ -1,0 +1,66 @@
+# PROPOSED CI workflow. It is not active here: the owner may copy it to
+# .github/workflows/reproduce.yml. See docs/reproduce.md, section "CI".
+#
+# Builds the pinned container from proofs/repro/Dockerfile, then runs
+# proofs/repro/reproduce.sh in it on a fresh clone of the pushed commit, and keeps
+# the PASS/FAIL table, the logs and the bitstreams as an artifact.
+# The job fails if any line of the table is FAIL.
+name: reproduce
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "m2, m5 or all"
+        default: all
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reproduce:
+    # GitHub's standard Linux runner (x86-64, 4 CPUs). The Dockerfile also
+    # supports arm64 (ubuntu-24.04-arm).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      WHAT: ${{ github.event.inputs.what || 'all' }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the pinned container
+        run: docker build -t proofchip-repro proofs/repro
+
+      # The container clones the mounted checkout afresh (entrypoint.sh), so
+      # nothing from the runner's workspace leaks into the run.
+      - name: Run reproduce.sh
+        run: |
+          set +e
+          docker run --name repro -v "$PWD:/src:ro" proofchip-repro "$WHAT" --rvf-jobs 4
+          rc=$?
+          mkdir -p out
+          docker cp repro:/home/repro/proof-chip/sim/build/repro/run out/logs || true
+          for d in build/fpga sim/build/gowin; do
+            docker cp "repro:/home/repro/proof-chip/$d" "out/$(echo "$d" | tr / _)" || true
+          done
+          cat out/logs/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
+          exit $rc
+
+      - name: Keep the table, logs and bitstreams
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: reproduce-${{ env.WHAT }}-${{ github.sha }}
+          path: out/
+          if-no-files-found: warn
