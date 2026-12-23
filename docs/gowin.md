@@ -236,7 +236,7 @@ Outputs in `sim/build/gowin/`: `proofchip.fs` (the bitstream to load), `proofchi
 | Critical path (seed 1) | from the register-file BSRAM output `soc.core.regs.1.0.DO2` through the forwarding mux LUTs; 6.57 ns logic, 20.18 ns routing |
 | Clock | 27 MHz straight from the oscillator, no PLL (the routed Fmax allows it) |
 | `proofchip.fs` sha256 | `0b1428e95b5ab759b5cb1c39197a6b65334f1655a5826c8e169b0e517c5b15bf` (1.77 MB) |
-| Determinism | A separate nextpnr run with seed 1 on the same `proofchip.json`, packed again, gave the same sha256. |
+| Determinism | A separate nextpnr run with seed 1 on the same `proofchip.json`, packed again, gave the same sha256. A full `build.sh` in a fresh clone of `m5-gowin` at `c1aadc0` (in `sim/build/fresh/`) gave the same sha256 for all three `.fs` files. Same Mac and tools only; other tool versions may give other bytes. |
 | CST check | Every port is constrained: nextpnr itself stops with `Unconstrained IO` if one is not (checked with a misspelt CST name). A CST name that matches no port is only an Info line in nextpnr, so `build.sh` fails on `Cell <name> not found` for any name in the CST. |
 | Initial values | `por_count`, `key_n_sync` map to `DFF`/`DFFE` (INIT 0) and `rst` to `DFFS` (INIT 1), so reset is held from configuration. That the chip powers these flip-flops up to their INIT values is trusted, not checked. |
 
