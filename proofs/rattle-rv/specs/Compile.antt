@@ -1,0 +1,77 @@
+-- What an expression means, what the compiler emits for it, and the contract of `compile`.
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, max, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.rvc.specs.RV32I use State, reg, run, sra, word, word_at
+from Rattle.rvc.types use Add, And, Bin, Const, Or, Sar, Shl, Shr, Sub, Var, Xor, expr-BinOp as BinOp, expr-Expr as Expr
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some as Some
+from std.Path use ◌≡◌
+
+-- What an expression means
+
+abbrev pub apply : BinOp → ℕ → ℕ → ℕ
+apply Add x y = (x + y) % 2 ^ 32
+apply Sub x y = (x + 2 ^ 32 - y) % 2 ^ 32
+apply And x y = bit_and x y
+apply Or x y = bit_or x y
+apply Xor x y = bit_xor x y
+apply Shl x y = x * 2 ^ (y % 32) % 2 ^ 32
+apply Shr x y = x / 2 ^ (y % 32)
+apply Sar x y = sra x (y % 32)
+
+abbrev pub eval : Expr → (input : ℕ → ℕ) → ℕ
+eval (Const n) _ = word n
+eval (Var i) input = input (i % 256)
+eval (Bin op l r) input = apply op (eval l input) (eval r input)
+
+-- Registers used beyond the first: a chain that leans left needs one, however long it is.
+abbrev pub need : Expr → ℕ
+need (Const _) = 0
+need (Var _) = 0
+need (Bin _ l r) = max (need l) (1 + need r)
+
+-- What the compiler emits. Level `d` is register x(10 + d).
+
+abbrev pub enc_r : (f7 rs2 rs1 f3 rd : ℕ) → ℕ
+enc_r f7 b a f3 d = f7 * 2 ^ 25 + b * 2 ^ 20 + a * 2 ^ 15 + f3 * 2 ^ 12 + d * 2 ^ 7 + 0x33
+
+abbrev pub enc_i : (imm12 rs1 f3 rd opcode : ℕ) → ℕ
+enc_i imm a f3 d op = imm * 2 ^ 20 + a * 2 ^ 15 + f3 * 2 ^ 12 + d * 2 ^ 7 + op
+
+abbrev pub gen_op : BinOp → (d : ℕ) → ℕ
+gen_op Add d = enc_r 0 (11 + d) (10 + d) 0 (10 + d)
+gen_op Sub d = enc_r 32 (11 + d) (10 + d) 0 (10 + d)
+gen_op And d = enc_r 0 (11 + d) (10 + d) 7 (10 + d)
+gen_op Or d = enc_r 0 (11 + d) (10 + d) 6 (10 + d)
+gen_op Xor d = enc_r 0 (11 + d) (10 + d) 4 (10 + d)
+gen_op Shl d = enc_r 0 (11 + d) (10 + d) 1 (10 + d)
+gen_op Shr d = enc_r 0 (11 + d) (10 + d) 5 (10 + d)
+gen_op Sar d = enc_r 32 (11 + d) (10 + d) 5 (10 + d)
+
+abbrev pub gen : Expr → (d : ℕ) → List ℕ
+gen (Const n) d =
+    [ (n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12 + (10 + d) * 2 ^ 7 + 0x37,
+      enc_i (n % 2 ^ 12) (10 + d) 0 (10 + d) 0x13 ]
+gen (Var i) d = [ enc_i (0x400 + 4 * (i % 256)) 0 2 (10 + d) 0x03 ]
+gen (Bin op l r) d = gen l d ++ gen r (suc d) ++ [ gen_op op d ]
+
+-- The contract
+
+-- Input `i` is the word at byte address 0x400 + 4 * i.
+abbrev pub inputs : (ℕ → ℕ) → ℕ → ℕ
+inputs mem i = word_at mem (0x100 + i)
+
+-- The code is in memory from byte address 4 * b, wrapping at the end of the address space.
+abbrev pub Loaded : (ℕ → ℕ) → (b : ℕ) → List ℕ → Type 0
+Loaded mem b code = (i v : ℕ) → get_elem? code i ≡ Some v → word_at mem ((b + i) % 2 ^ 30) ≡ v
+
+abbrev pub Computes : List ℕ → Expr → Type 0
+Computes code e =
+    (s : State) (b : ℕ)
+    → s.pc ≡ word (4 * b)
+    → Loaded s.mem b code
+    → (t : State)
+      × (run (length code) s ≡ Some t)
+      × (reg t 10 ≡ eval e (inputs s.mem))
+      × (t.pc ≡ word (4 * b + 4 * length code))
+      × (t.mem ≡ s.mem)
