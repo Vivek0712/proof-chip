@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Load the proofchip bitstream into a Sipeed Tang Nano 4K and check the result.
+# See docs/gowin.md sections 6 and 11.3.
+#
+# usage: sim/gowin/board-run.sh [options]
+#   --fs FILE            bitstream (default sim/build/gowin/proofchip.fs, from build.sh)
+#   --flash              write the SPI flash instead of SRAM (persists; opt-in only)
+#   --uart DEVICE        also read the UART report on DEVICE (for example
+#                        /dev/cu.usbserial-XXXX: an external 3.3 V USB-serial
+#                        adapter on pin 47, or the BL702's second channel if it
+#                        turns out to be wired to the FPGA) and compare it with
+#                        the expected text
+#   --seconds N          how long to read the UART after loading (default 5)
+#   --check-capture FILE only compare FILE (a saved UART capture) with the
+#                        expected text; no board needed
+#   -h, --help
+#
+# Steps: detect the board (openFPGALoader -b tangnano4k --detect, expects the
+# GW1NSR-4C IDCODE 0x0100981b), load the bitstream to SRAM (default) or flash,
+# then compare the UART text if --uart is given, and print what the LED should
+# do.
+#
+# Exit status:
+#   0  loaded; UART text matched (with --uart), or read the LED (without)
+#   1  usage error, missing tool or bitstream, load failed, wrong device
+#   2  no board found (today's state: no board is attached)
+#   3  UART text did not match the expected text
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+fs=sim/build/gowin/proofchip.fs
+flash=0
+uart=
+seconds=5
+capture_only=
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+die() { echo "board-run: error: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --fs)            [ $# -ge 2 ] || die "--fs needs a file"; fs=$2; shift 2 ;;
+        --flash)         flash=1; shift ;;
+        --uart)          [ $# -ge 2 ] || die "--uart needs a device"; uart=$2; shift 2 ;;
+        --seconds)       [ $# -ge 2 ] || die "--seconds needs a number"; seconds=$2; shift 2 ;;
+        --check-capture) [ $# -ge 2 ] || die "--check-capture needs a file"; capture_only=$2; shift 2 ;;
+        -h|--help)       usage; exit 0 ;;
+        *)               usage >&2; exit 1 ;;
+    esac
+done
+case "$seconds" in ''|*[!0-9]*) die "--seconds must be a whole number" ;; esac
+
+# Expected UART text: M2's report text for fib, sort and primes (docs/fpga.md
+# section 8.2), then the suite summary. Each line ends with CR LF. This copy is
+# kept here on purpose; it does not come from the firmware.
+expected_text() {
+    printf 'fib a0=359945\r\n'
+    printf 'sort swaps=32\r\n'
+    printf 'sort out=1 3 7 14 19 25 33 42 56 61 88 99\r\n'
+    printf 'primes count=25\r\n'
+    printf 'primes out=2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97\r\n'
+    printf 'suite PASS\r\n'
+}
+
+led_instructions() {
+    cat <<'EOF'
+What the LED (pin 10) should do now (T = 2^22 cycles = 155 ms at 27 MHz):
+  1. Lamp test: lit for 0.62 s, then dark for 0.62 s.
+  2. PASS: steady lit from then on. The suite finishes long before the lamp
+     test ends, so the fast flicker of the running phase is normally not seen.
+  FAIL n: n short pulses (lit 155 ms, dark 155 ms), then dark about 1.1 s,
+     repeated:  1 = fib  2 = sort  3 = primes  4 = trap or bus error.
+  A flicker (toggling every 78 ms) that never stops means the core is stuck.
+The LED polarity is not confirmed (docs/gowin.md F3); the design assumes
+active low. If it is the other way round, PASS looks like dark 0.62 s,
+lit 0.62 s, then steady dark. FAIL still repeats, so the two cannot be confused.
+Press KEY1 to run the suite again; the lamp test restarts.
+EOF
+}
+
+# compare_capture FILE: exit status 0 if FILE holds the expected text.
+# Bytes 0x00 or 0xff before the first character are reported and ignored:
+# pin 47 is an MSPI pin during configuration and may glitch before the design
+# drives it. Nothing else is tolerated: no extra, missing or changed byte.
+compare_capture() {
+    local cap=$1 want got lead
+    want=$(mktemp); got=$(mktemp)
+    expected_text > "$want"
+    lead=$(LC_ALL=C od -An -v -tx1 "$cap" | tr -s ' \n' '\n\n' | sed '/^$/d' |
+           awk '$1 == "00" || $1 == "ff" { n++; next } { exit } END { print n + 0 }')
+    tail -c +"$((lead + 1))" "$cap" > "$got"
+    if [ "$lead" -gt 0 ]; then
+        echo "board-run: note: ignored $lead leading 0x00/0xff byte(s) (configuration glitch on pin 47)"
+    fi
+    if cmp -s "$want" "$got"; then
+        echo "board-run: UART PASS: the text equals the expected report ($(wc -c < "$want" | tr -d ' ') bytes)"
+        rm -f "$want" "$got"
+        return 0
+    fi
+    echo "board-run: UART FAIL: the text differs from the expected report"
+    echo "--- expected"
+    LC_ALL=C cat -v "$want"
+    echo "--- received ($(wc -c < "$got" | tr -d ' ') bytes)"
+    LC_ALL=C cat -v "$got"
+    echo "---"
+    rm -f "$want" "$got"
+    return 1
+}
+
+if [ -n "$capture_only" ]; then
+    [ -f "$capture_only" ] || die "capture file $capture_only not found"
+    if compare_capture "$capture_only"; then exit 0; else exit 3; fi
+fi
+
+command -v openFPGALoader >/dev/null ||
+    die "openFPGALoader not found (Homebrew: brew install openfpgaloader)"
+[ -s "$fs" ] || die "bitstream $fs not found or empty; run sim/gowin/build.sh first"
+if [ -n "$uart" ] && [ ! -c "$uart" ]; then
+    die "UART device $uart does not exist (list them with: ls /dev/cu.* /dev/ttyUSB* /dev/ttyACM*)"
+fi
+
+# ---------------------------------------------------------------------------
+# 1. Detect
+# ---------------------------------------------------------------------------
+echo "board-run: detecting a Tang Nano 4K (openFPGALoader -b tangnano4k --detect)"
+detect_log=$(mktemp)
+set +e
+openFPGALoader -b tangnano4k --detect > "$detect_log" 2>&1
+detect_status=$?
+set -e
+if [ "$detect_status" -ne 0 ] || ! grep -qi "idcode" "$detect_log"; then
+    sed 's/^/  openFPGALoader: /' "$detect_log" >&2
+    rm -f "$detect_log"
+    cat >&2 <<'EOF'
+board-run: NO BOARD: no Tang Nano 4K was found on USB.
+  Connect the board with its USB-C cable and run this again. On Linux the
+  user may need access to the USB device (udev rule for the BL702, which
+  presents itself as an FT2232). Nothing was loaded.
+EOF
+    exit 2
+fi
+if ! grep -qi "0x0*100981b" "$detect_log"; then
+    sed 's/^/  openFPGALoader: /' "$detect_log" >&2
+    rm -f "$detect_log"
+    die "a JTAG device answered, but not with the GW1NSR-4C IDCODE 0x0100981b; not loading"
+fi
+sed 's/^/  /' "$detect_log"
+rm -f "$detect_log"
+
+# ---------------------------------------------------------------------------
+# 2. Start reading the UART before loading: the suite prints within a second.
+# ---------------------------------------------------------------------------
+capture=
+reader=
+cleanup() {
+    if [ -n "$reader" ]; then kill "$reader" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+if [ -n "$uart" ]; then
+    mkdir -p sim/build/gowin
+    capture=sim/build/gowin/board-uart.txt
+    : > "$capture"
+    if stty -f "$uart" >/dev/null 2>&1; then stty_dev=(-f "$uart"); else stty_dev=(-F "$uart"); fi
+    # 115200 8N1, raw; the design sends at 115,385 baud (0.16 % fast).
+    stty "${stty_dev[@]}" 115200 cs8 -cstopb -parenb -crtscts clocal raw -echo ||
+        die "cannot configure $uart"
+    cat "$uart" > "$capture" &
+    reader=$!
+    sleep 0.5
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Load
+# ---------------------------------------------------------------------------
+if [ "$flash" = 1 ]; then
+    echo "board-run: writing $fs to the SPI FLASH (--flash given; this persists)"
+    openFPGALoader -b tangnano4k --write-flash "$fs" || die "openFPGALoader failed to write the flash"
+else
+    echo "board-run: loading $fs to SRAM (lost at power-off; use --flash to keep it)"
+    openFPGALoader -b tangnano4k --write-sram "$fs" || die "openFPGALoader failed to load the SRAM"
+fi
+echo "board-run: loaded."
+echo
+led_instructions
+echo
+
+# ---------------------------------------------------------------------------
+# 4. UART
+# ---------------------------------------------------------------------------
+if [ -z "$uart" ]; then
+    echo "board-run: no --uart given, so the result is the LED above. For the text"
+    echo "  report, connect a 3.3 V USB-serial adapter's RX to pin 47 and GND to GND"
+    echo "  (check the header position on the Sipeed pinout first, docs/gowin.md F7),"
+    echo "  then run with --uart DEVICE."
+    exit 0
+fi
+echo "board-run: reading $uart for $seconds s"
+sleep "$seconds"
+kill "$reader" 2>/dev/null || true
+wait "$reader" 2>/dev/null || true
+reader=
+echo "board-run: capture saved in $capture"
+if compare_capture "$capture"; then exit 0; else exit 3; fi

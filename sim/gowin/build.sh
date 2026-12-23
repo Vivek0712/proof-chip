@@ -53,6 +53,11 @@ for t in yosys nextpnr-himbaechel gowin_pack python3; do
     command -v "$t" >/dev/null || { echo "error: $t not found" >&2; exit 1; }
 done
 
+# sha256 FILE: shasum on macOS, sha256sum on Linux images without perl.
+sha256() {
+    if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+
 # Start clean, so that a failed build cannot leave old results behind.
 rm -rf "$out"
 mkdir -p "$out"
@@ -159,7 +164,7 @@ fi
     [ "$variants" = 1 ] && echo "suite_break2 and suite_trap are simulation variants (LED unit 2^$variant_unit), not for the board."
     echo
     echo "sha256:"
-    for n in "${names[@]}"; do (cd "$out" && shasum -a 256 "$n.fs"); done
+    for n in "${names[@]}"; do (cd "$out" && sha256 "$n.fs"); done
     echo
     yosys -V
     echo "nextpnr-himbaechel $(nextpnr-himbaechel --version 2>&1 | head -n 1)"
@@ -170,3 +175,4 @@ fi
 } > "$out/report.partial"
 mv "$out/report.partial" "$out/report.txt"
 cat "$out/report.txt"
+echo "bitstream: $out/proofchip.fs"
