@@ -1,0 +1,21 @@
+// Pins of proofchip_tangnano4k on the Sipeed Tang Nano 4K (GW1NSR-LV4CQN48PC6/I5).
+// Every port is named here; build.sh fails if nextpnr reports a port that
+// this file does not constrain or a name it cannot find.
+// Sources (docs/gowin.md section 5): A1 apicula examples/tangnano4k.cst,
+// A2 apicula doc/fig/tangnano4k-sch.png, S1 sipeed TangNano-4K-example key_blink.cst.
+
+// F2: 27 MHz oscillator, net SYS_CLK, bank 1 (A1, A2, S1)
+IO_LOC  "CLK" 45;
+IO_PORT "CLK" IO_TYPE=LVCMOS33;
+
+// F4, F5: KEY1, bank 3 (1.8 V), pull-up, low when pressed; used as reset (A2, S1)
+IO_LOC  "KEY1_N" 14;
+IO_PORT "KEY1_N" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+
+// F3: the user LED on the MODE pin, IOT7A. Polarity not confirmed. (A2, S1)
+IO_LOC  "LED" 10;
+IO_PORT "LED" IO_TYPE=LVCMOS33 DRIVE=8;
+
+// F7: MSPI_DO, bank 1 (3.3 V); needs gowin_pack --mspi_as_gpio (A1, A2)
+IO_LOC  "UART_TX" 47;
+IO_PORT "UART_TX" IO_TYPE=LVCMOS33;
