@@ -91,10 +91,12 @@ names = sorted(cells)
 def nth(pred, k=0.5):
     c = [n for n in names if pred(cells[n])]
     return c[int(len(c) * k)]
-if kind == "lut_init":      # one LUT4 in the core gets one INIT bit flipped
-    n = nth(lambda c: c["type"] == "LUT4" and "INIT" in c["parameters"] and "passthrough" not in "")
-    v = cells[n]["parameters"]["INIT"]; v = v[:-1] + ("1" if v[-1] == "0" else "0")
-    cells[n]["parameters"]["INIT"] = v
+if kind == "lut_init":      # one LUT4 in the core gets its output inverted
+    # (A first version flipped only INIT bit 0 of this LUT; SAT showed that input
+    # combination never reaches a compared output: an equivalent mutant.)
+    n = nth(lambda c: c["type"] == "LUT4" and "INIT" in c["parameters"])
+    v = cells[n]["parameters"]["INIT"]
+    cells[n]["parameters"]["INIT"] = "".join("1" if b == "0" else "0" for b in v)
 elif kind == "ff_type":     # one DFFRE loses its reset (type swap)
     n = nth(lambda c: c["type"] == "DFFRE")
     cells[n]["type"] = "DFFE"; cells[n]["connections"].pop("RESET")
@@ -102,10 +104,12 @@ elif kind == "bsram_init":  # one INIT_RAM bit of the program RAM changed
     n = nth(lambda c: c["type"] == "SP", 0.0)
     v = cells[n]["parameters"]["INIT_RAM_00"]; v = ("1" if v[0] == "0" else "0") + v[1:]
     cells[n]["parameters"]["INIT_RAM_00"] = v
-elif kind == "alu_lut":     # one routed ALU gets a different RAW_ALU_LUT
+elif kind == "alu_lut":     # one routed ALU gets its 16-bit table inverted
+    # (A first version flipped bit 4 only: that is in the I3 = 0 half, unused by an
+    # ALU that only adds, so SAT rightly found no difference: an equivalent mutant.)
     n = nth(lambda c: c["type"] == "ALU" and "RAW_ALU_LUT" in c["parameters"])
-    v = cells[n]["parameters"]["RAW_ALU_LUT"]; i = len(v) - 5
-    cells[n]["parameters"]["RAW_ALU_LUT"] = v[:i] + ("1" if v[i] == "0" else "0") + v[i+1:]
+    v = cells[n]["parameters"]["RAW_ALU_LUT"]
+    cells[n]["parameters"]["RAW_ALU_LUT"] = v[:-16] + "".join("1" if b == "0" else "0" for b in v[-16:])
 json.dump(d, open(dst, "w"))
 print(n, file=sys.stderr)
 EOF

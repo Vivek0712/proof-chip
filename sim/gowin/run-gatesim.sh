@@ -69,16 +69,17 @@ hexof() { case $1 in proofchip) echo suite ;; *) echo "$1" ;; esac; }
 #   EXPECT: pass, or fail:REGEX (the run must print GOWIN FAIL and a line matching REGEX)
 run() {
   local name=$1 sim=$2 level=$3 net=$4 variant=$5 unit=$6 expect=$7; shift 7
-  local dir=$OUT/$name log=$OUT/$name.log verdict=FAIL defs=""
+  local dir=$OUT/$name log=$OUT/$name.log verdict=FAIL
+  local defs=(-DGATESIM)
   mkdir -p "$dir"
-  [ "$level" = rtl ] && defs="-DRTL_IMAGE=\"$B/$(hexof "$net").hex\" -DRTL_UNIT=$unit"
+  [ "$level" = rtl ] && defs=(-DRTL_IMAGE="\"$B/$(hexof "$net").hex\"" -DRTL_UNIT="$unit")
   {
     if [ "$sim" = iverilog ]; then
-      eval iverilog -g2012 -s tb_gowin $defs -o "$dir/sim.vvp" sim/gowin/tb_gowin.v $(sources "$level" "$net") &&
+      iverilog -g2012 -s tb_gowin "${defs[@]}" -o "$dir/sim.vvp" sim/gowin/tb_gowin.v $(sources "$level" "$net") &&
       vvp -n "$dir/sim.vvp" +variant="$variant" +unit="$unit" "$@"
     else
-      eval verilator --binary --timing -O2 -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-UNOPTFLAT \
-        --top-module tb_gowin $defs -Mdir "$dir/obj" -o vsim sim/gowin/tb_gowin.v $(sources "$level" "$net") > "$dir/build.log" 2>&1 &&
+      verilator --binary --timing -O2 -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-UNOPTFLAT \
+        --top-module tb_gowin "${defs[@]}" -Mdir "$dir/obj" -o vsim sim/gowin/tb_gowin.v $(sources "$level" "$net") > "$dir/build.log" 2>&1 &&
       "$dir/obj/vsim" +variant="$variant" +unit="$unit" "$@"
     fi
   } > "$log" 2>&1 || echo "GOWIN FAIL: a command failed" >> "$log"
