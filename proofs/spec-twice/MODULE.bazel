@@ -1,0 +1,7 @@
+"""Track B of M4: sort4, proved with Rattle. It builds only on the Rattle box."""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "/home/ubuntu/rattle/rattle",
+)

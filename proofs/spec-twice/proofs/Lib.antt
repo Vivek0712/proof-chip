@@ -1,0 +1,74 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Sorting
+
+from Prim.Native.Nat use bit_and, bit_xor, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.sort4.crate.needs use is_same-returns-goal, order-returns-goal
+from Rattle.sort4.crate.proofs.Sorting use count-lists, four, keep, swap_left, swap_right
+from std.Bool use true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+pub order-returns {𝓁} : order-returns-goal {𝓁}
+order-returns known =
+    let a = known.args.a in let b = known.args.b in
+    let mask = known.wrapping_sub-mask in
+    let cases : (b < a) ⊎ (a ≤ b) = omega in
+    elim cases [
+      | inl lt ↦
+          let ones : mask.result ≡ 2 ^ 32 - 1 = grind in
+          let change : known.change.result ≡ bit_and (bit_xor a b) (2 ^ 32 - 1) =
+              known.change.is ∙ ap (bit_and (bit_xor a b)) ones in
+          let left : bit_xor a known.change.result ≡ b =
+              ap (bit_xor a) change ∙ swap_left a b known.ranges.a known.ranges.b in
+          let right : bit_xor b known.change.result ≡ a =
+              ap (bit_xor b) change ∙ swap_right a b known.ranges.a known.ranges.b in
+          grind only (left, right, lt)
+      | inr ge ↦
+          let zeros : mask.result ≡ 0 = grind in
+          let change : known.change.result ≡ bit_and (bit_xor a b) 0 =
+              known.change.is ∙ ap (bit_and (bit_xor a b)) zeros in
+          let left : bit_xor a known.change.result ≡ a = ap (bit_xor a) change ∙ keep a (bit_xor a b) in
+          let right : bit_xor b known.change.result ≡ b = ap (bit_xor b) change ∙ keep b (bit_xor a b) in
+          grind only (left, right, ge)
+    ]
+
+pub is_same-returns {𝓁} : is_same-returns-goal {𝓁}
+is_same-returns known =
+    let input = known.args.input in let claim = known.args.claim in
+    let input_is = four input _ _ _ _ known.ranges.input-length
+        known.element-input.is known.element-input-2.is known.element-input-3.is known.element-input-4.is in
+    let claim_is = four claim _ _ _ _ known.ranges.claim-length
+        known.element-claim.is known.element-claim-2.is known.element-claim-3.is known.element-claim-4.is in
+    ( λ all.
+        let a : known.occurs_alike-on_a.result ≡ true = grind_qf only all in
+        let b : known.occurs_alike-on_b.result ≡ true = grind_qf only all in
+        let c : known.occurs_alike-on_c.result ≡ true = grind_qf only all in
+        let d : known.occurs_alike-on_d.result ≡ true = grind_qf only all in
+        let w : known.occurs_alike-on_w.result ≡ true = grind_qf only all in
+        let x : known.occurs_alike-on_x.result ≡ true = grind_qf only all in
+        let y : known.occurs_alike-on_y.result ≡ true = grind_qf only all in
+        let z : known.occurs_alike-on_z.result ≡ true = grind_qf only all in
+        count-lists claim input _ _ _ _ _ _ _ _ claim_is input_is
+            (known.occurs_alike-on_w.ensures.value.0 w)
+            (known.occurs_alike-on_x.ensures.value.0 x)
+            (known.occurs_alike-on_y.ensures.value.0 y)
+            (known.occurs_alike-on_z.ensures.value.0 z)
+            (known.occurs_alike-on_a.ensures.value.0 a)
+            (known.occurs_alike-on_b.ensures.value.0 b)
+            (known.occurs_alike-on_c.ensures.value.0 c)
+            (known.occurs_alike-on_d.ensures.value.0 d),
+      λ same.
+        let a = known.occurs_alike-on_a.ensures.value.1 (same _) in
+        let b = known.occurs_alike-on_b.ensures.value.1 (same _) in
+        let c = known.occurs_alike-on_c.ensures.value.1 (same _) in
+        let d = known.occurs_alike-on_d.ensures.value.1 (same _) in
+        let w = known.occurs_alike-on_w.ensures.value.1 (same _) in
+        let x = known.occurs_alike-on_x.ensures.value.1 (same _) in
+        let y = known.occurs_alike-on_y.ensures.value.1 (same _) in
+        let z = known.occurs_alike-on_z.ensures.value.1 (same _) in
+        grind_qf only (a, b, c, d, w, x, y, z) )

@@ -1,0 +1,69 @@
+//! Track B of M4: sorts four words with the same steps as the RV32I program rv/sort4.S.
+//! `is_ascending` and `is_same` decide the two clauses of the specification, so that verdicts/ can
+//! compare it with the SystemVerilog one.
+
+#![targets("x86_64-linux")]
+
+/// The compare-and-swap of rv/sort4.S: the same five steps, without a branch.
+#[total]
+pub fn order(a: u32, b: u32) -> (u32, u32)
+    ensures { result ≡ (min a b, max a b) }
+{
+    let mask = 0u32.wrapping_sub((b < a) as u32);
+    let change = (a ^ b) & mask;
+    (a ^ change, b ^ change)
+}
+
+#[total]
+pub fn sort4(input: [u32; 4]) -> [u32; 4]
+    ensures ascending { specs.Ascending result }
+    ensures same { (v : ℕ) → specs.count v result ≡ specs.count v input }
+{
+    let [a, b, c, d] = input;
+    let (a, b) = order(a, b);
+    let (c, d) = order(c, d);
+    let (a, c) = order(a, c);
+    let (b, d) = order(b, d);
+    let (b, c) = order(b, c);
+    [a, b, c, d]
+}
+
+#[total]
+pub fn is_ascending(words: [u32; 4]) -> bool
+    ensures { (result ≡ true) ↔ specs.Ascending words }
+{
+    let [a, b, c, d] = words;
+    a <= b && b <= c && c <= d
+}
+
+#[total]
+pub fn is_same(input: [u32; 4], claim: [u32; 4]) -> bool
+    ensures { (result ≡ true) ↔ ((v : ℕ) → specs.count v claim ≡ specs.count v input) }
+{
+    let [a, b, c, d] = input;
+    let [w, x, y, z] = claim;
+    let on_a = occurs_alike(a, input, claim);
+    let on_b = occurs_alike(b, input, claim);
+    let on_c = occurs_alike(c, input, claim);
+    let on_d = occurs_alike(d, input, claim);
+    let on_w = occurs_alike(w, input, claim);
+    let on_x = occurs_alike(x, input, claim);
+    let on_y = occurs_alike(y, input, claim);
+    let on_z = occurs_alike(z, input, claim);
+    on_a & on_b & on_c & on_d & on_w & on_x & on_y & on_z
+}
+
+#[total]
+fn occurs_alike(v: u32, input: [u32; 4], claim: [u32; 4]) -> bool
+    ensures { (result ≡ true) ↔ (specs.count v claim ≡ specs.count v input) }
+{
+    count(v, claim) == count(v, input)
+}
+
+#[total]
+pub fn count(v: u32, words: [u32; 4]) -> u32
+    ensures { result ≡ specs.count v words }
+{
+    let [a, b, c, d] = words;
+    (v == a) as u32 + (v == b) as u32 + (v == c) as u32 + (v == d) as u32
+}
