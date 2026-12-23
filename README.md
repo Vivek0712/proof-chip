@@ -192,7 +192,6 @@ Full details: [`docs/design.md`](docs/design.md).
 | `sim/` | Directed simulation testbench |
 | `tests/review/` | Extra properties written by the reviewer |
 | `docs/` | Design, proof status, independent review, README images |
-| `tasks/`, `.krewkal/` | The task brief and agent policy used during the build |
 | `.github/` | CI: the required `proofs` check |
 
 ---
@@ -211,6 +210,10 @@ Next:
 1. Strengthen the contract with riscv-formal's `bus_*` and illegal-instruction checks.
 2. Run the C program suite in CI next to the proof.
 3. Synthesise for an FPGA board and run the same programs on hardware.
+
+## Licence
+
+Apache License 2.0; see [LICENSE](LICENSE). Copyright 2026 Vivek Raja.
 
 ## Acknowledgements
 
