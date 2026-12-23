@@ -85,7 +85,7 @@ for p in riscv64-elf- riscv64-unknown-elf-; do
 done
 need=(git make python3 yosys yosys-config sby bitwuzla iverilog vvp)
 case $what in m2|all) need+=(nextpnr-ice40 icepack icetime icebox_vlog) ;; esac
-case $what in m5|all) need+=(nextpnr-himbaechel gowin_pack) ;; esac
+case $what in m5|all) need+=(nextpnr-himbaechel gowin_pack verilator) ;; esac
 missing=()
 for t in "${need[@]}"; do command -v "$t" >/dev/null || missing+=("$t"); done
 [ -n "$cross" ] || missing+=("riscv64-elf-gcc or riscv64-unknown-elf-gcc")
@@ -150,10 +150,11 @@ if [ "$what" != m2 ]; then
     m5_first=$(hashes sim/build/gowin/*.fs)
 
     step m5-gatesim sim/gowin/run-gatesim.sh
-    verdict m5-gatesim "$(count 'PASS' "$LOG/m5-gatesim.log") PASS lines in the log"
+    sim_re='^(iv|vl|neg)-[^ ]+ +(iverilog|verilator) +(rtl|synth|routed) +[a-z_0-9]+ +'
+    verdict m5-gatesim "$(count "${sim_re}PASS" "$LOG/m5-gatesim.log") of $(count "$sim_re" "$LOG/m5-gatesim.log") runs PASS (rtl, synth, routed; PASS, FAIL-code and trap images; negatives)"
 
     step m5-equiv proofs/equiv-gowin/run.sh
-    verdict m5-equiv "$(count 'PASS' "$LOG/m5-equiv.log") PASS lines; $(count -i 'broken|negative|mutation' "$LOG/m5-equiv.log") negative-test lines"
+    verdict m5-equiv "$(count '^P[0-9s]+ +=> PASS' "$LOG/m5-equiv.log") of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); $(count '^P[0-9s]+ +broken.*FAIL' "$LOG/m5-equiv.log") of $(count '^P[0-9s]+ +broken' "$LOG/m5-equiv.log") broken-netlist lines show a rejection"
 
     if [ "$repeat" = 1 ]; then
         step m5-repeat sim/gowin/build.sh
