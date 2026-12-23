@@ -3,10 +3,11 @@
 # (Gowin, Tang Nano 4K), then print a PASS/FAIL table and the bitstream sha256s.
 # What each line means and the expected output: docs/reproduce.md.
 #
-# Usage: proofs/repro/reproduce.sh [m2|m5|all] [--no-repeat] [--rvf-jobs N]
+# Usage: proofs/repro/reproduce.sh [m2|m5|rvf|all] [--no-repeat] [--rvf-jobs N]
 #   m2           iCE40: build, gate-level simulation, equivalence proof (+ negatives)
 #   m5           Gowin: build, gate-level simulation, equivalence proofs (+ negatives)
-#   all          both, then the 44 riscv-formal checks of the core (default)
+#   rvf          only the 44 riscv-formal checks of the core
+#   all          m2, m5 and rvf, in that order (default)
 #   --no-repeat  skip the second build that checks the bitstreams are reproducible
 #   --rvf-jobs N parallel jobs for contracts/run-proofs.sh (default 8)
 #
@@ -21,11 +22,11 @@ cd "$ROOT" || exit 1
 what=all repeat=1 rvf_jobs=8
 while [ $# -gt 0 ]; do
     case "$1" in
-        m2|m5|all)   what=$1; shift ;;
+        m2|m5|rvf|all) what=$1; shift ;;
         --no-repeat) repeat=0; shift ;;
         --rvf-jobs)  rvf_jobs=${2:?}; shift 2 ;;
-        -h|--help)   sed -n '2,17p' "$0"; exit 0 ;;
-        *) echo "usage: $0 [m2|m5|all] [--no-repeat] [--rvf-jobs N]" >&2; exit 2 ;;
+        -h|--help)   sed -n '2,18p' "$0"; exit 0 ;;
+        *) echo "usage: $0 [m2|m5|rvf|all] [--no-repeat] [--rvf-jobs N]" >&2; exit 2 ;;
     esac
 done
 
@@ -114,7 +115,7 @@ else
 fi
 
 # ---- M2: iCE40 ---------------------------------------------------------------
-if [ "$what" != m5 ]; then
+if [ "$what" = m2 ] || [ "$what" = all ]; then
     step m2-build sim/fpga/build.sh
     n=$(find build/fpga -maxdepth 1 -name '*.bin' ! -name proofchip.bin 2>/dev/null | wc -l | tr -d ' ')
     fmax=$(awk '$1 == "fib" { print $8 " MHz (nextpnr), " $10 " MHz (icetime)" }' build/fpga/report.txt 2>/dev/null)
@@ -142,7 +143,7 @@ if [ "$what" != m5 ]; then
 fi
 
 # ---- M5: Gowin ---------------------------------------------------------------
-if [ "$what" != m2 ]; then
+if [ "$what" = m5 ] || [ "$what" = all ]; then
     step m5-build sim/gowin/build.sh
     n=$(find sim/build/gowin -maxdepth 1 -name '*.fs' 2>/dev/null | wc -l | tr -d ' ')
     fmax=$(awk '$1 == "proofchip" && $NF == "MHz" { print $(NF-1) " MHz" }' sim/build/gowin/report.txt 2>/dev/null)
@@ -172,7 +173,7 @@ if [ "$what" != m2 ]; then
 fi
 
 # ---- riscv-formal: the core against the RV32I specification --------------------
-if [ "$what" = all ]; then
+if [ "$what" = rvf ] || [ "$what" = all ]; then
     step rvformal contracts/run-proofs.sh "$rvf_jobs" bitwuzla
     verdict rvformal "$(grep -m1 '^proofs: ' "$LOG/rvformal.log" || echo 'no result line')"
 fi
@@ -186,8 +187,8 @@ total=$(( $(date +%s) - t_all ))
     printf '%s\n' "${rows[@]}"
     echo
     echo "BITSTREAMS (sha256)"
-    if [ "$what" != m5 ]; then hashes "$ROOT"/build/fpga/*.bin; fi
-    if [ "$what" != m2 ]; then hashes "$ROOT"/sim/build/gowin/*.fs; fi
+    if [ "$what" = m2 ] || [ "$what" = all ]; then hashes "$ROOT"/build/fpga/*.bin; fi
+    if [ "$what" = m5 ] || [ "$what" = all ]; then hashes "$ROOT"/sim/build/gowin/*.fs; fi
     echo
     echo "wall time ${total}s"
     if [ "$failed" = 0 ]; then echo "REPRODUCE PASS"; else echo "REPRODUCE FAIL"; fi
