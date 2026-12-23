@@ -49,25 +49,28 @@ reproducibility claim.
 ### How long it takes
 
 Measured for M5 on one 14-core Apple-silicon Mac that was shared with other
-heavy jobs (load average 40 to 140 on 14 cores), so an idle machine should be
+heavy jobs (load average 15 to 140 on 14 cores), so an idle machine should be
 several times faster:
 
 | Step | Native (Homebrew) | Container (linux/arm64 VM on the same Mac) |
 |---|---|---|
 | `docker build` | - | 2568 s (most of it the 1.1 GB download and unpacking) |
 | `m2-build`, `m2-repeat` | 169 s, 238 s | 234 to 261 s, 87 s |
+| whole `m2` | 851 s (reviewer) to 3215 s | 3652 to 4058 s |
 | `m2-gatesim` | 531 s | 862 s |
 | `m2-equiv` | 2277 s | 2422 s |
-| `m5-build`, `m5-repeat` | 204 to 260 s, 230 s | 139 to 231 s |
-| `m5-gatesim` | not completed through `reproduce.sh` (section 5.3); prover estimates about 60 min under this load | stopped after 6 of 16 runs, about 30 min (section 5.3) |
-| `m5-equiv` | not completed through `reproduce.sh` (section 5.3); prover reports about 25 min idle | not run (section 5.3) |
+| `m5-build`, `m5-repeat` | 46 to 260 s, 60 to 230 s | 72 to 231 s, 48 s |
+| `m5-gatesim` | 3694 s (reviewer, section 5.1) | 4298 s (reviewer, section 5.1) |
+| `m5-equiv` | 2170 s (reviewer) | 3803 s (reviewer) |
+| whole `m5` | 5971 s (reviewer) | 8221 s (reviewer) |
 | `rvformal` | 180 s | 351 s |
 
-The long steps are the two equivalence proofs (with their broken-netlist runs)
-and the M5 gate-level simulation. To make it fit in about an hour, run `m2`, `m5`
-and `rvf` at the same time (three terminals or three containers) on a machine
-with 8 or more free cores. That figure is an estimate. No run on an idle machine
-was made, so it has not been measured.
+The long steps are the M5 gate-level simulation and the two equivalence proofs
+(with their broken-netlist runs). The parts are independent, so run `m2`, `m5`
+and `rvf` at the same time (three terminals or three containers); the total is
+then the time of `m5`. Under load that was 100 minutes natively and 137 minutes
+in the container. Whether it fits in an hour on an idle machine with 8 or more
+free cores was not measured: no run on an idle machine was made.
 
 ## 2. What is pinned
 
@@ -138,17 +141,93 @@ the same environment are identical (`m2-repeat`, `m5-repeat`).
 
 ## 5. Expected output
 
-These are the outputs of the runs made for M5 on 2026-12-23, each from a fresh
-`git clone`, on one Mac (Apple silicon, 14 cores). The Mac was shared with
-several other jobs at the time (load average 40 to 140), so the times are 3 to 8
-times longer than on an idle machine. The full logs are not committed.
+All runs below were made on 2026-12-23, each from a fresh `git clone`, on one
+Mac (Apple silicon, 14 cores). The Mac was shared with several other jobs at the
+time (load average 15 to 140), so the times are 3 to 8 times longer than on an
+idle machine. The full logs are not committed.
 
-### 5.1 Native, macOS (Homebrew tools listed in section 3)
+### 5.1 Current results, at `08a3fa1` (the reviewer's runs)
+
+These runs were made by the independent reviewer
+([review-m5.md](review-m5.md), "What was run"), not by the `repro` agent. The
+tables are copied from the reviewer's `summary.txt` and container output. Each
+of `m2`, `m5` and `rvf` was a separate invocation from its own fresh clone. In
+each environment the three ran at the same time. Every line was PASS, natively
+and in the container.
+
+In these tables the `m5-equiv` detail says "29 of 32 broken-netlist lines show a
+rejection". That was a counting bug in the detail text: it also counted the two
+summary lines and the one mutant that was proven equivalent. The run had 30
+mutants: 29 were rejected (P1 13 of 13, P1s 12 of 13, P2 4 of 4), and P1s's
+`mux_swap` was proven equal to the RTL, so it is not a broken netlist. Since
+`195b3d3` the detail reads "29 of 30 mutants rejected, 1 proven equivalent". The
+PASS itself comes from `run.sh`'s exit status, and was correct before the fix.
+
+Native, macOS (Homebrew tools listed in section 3), `reproduce.sh m5`, exit 0,
+5971 s:
+
+```
+item           result    sec  detail
+tools          PASS       0  all 12 tools and a RISC-V gcc found
+m5-build       PASS      46  3 .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax 36.54 MHz
+m5-gatesim     PASS    3694  20 of 20 runs PASS (rtl, synth, routed; PASS, FAIL-code and trap images; negatives)
+m5-equiv       PASS    2170  3 of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); 29 of 32 broken-netlist lines show a rejection
+m5-repeat      PASS      60  second build gives the same 3 bitstream hashes
+
+BITSTREAMS (sha256)
+2da6b9f0ab97c0f120033ef89631be16cbe1c90291f700dbd1618fd4e23cac4b  sim/build/gowin/proofchip.fs
+5e38b8d822091ed053bd9fae328cb76c1bab5754ef18c9d05b6b6cb0ae8d4a00  sim/build/gowin/suite_break2.fs
+6c5a98eee97edf1b5ae5ca50828a7645dd14c4865ceaa47c80e38fd33c4b212b  sim/build/gowin/suite_trap.fs
+```
+
+Container (`proofchip-repro` built from the Dockerfile at `08a3fa1`, linux/arm64),
+`reproduce m5`, exit 0, 8221 s:
+
+```
+item           result    sec  detail
+tools          PASS       0  all 12 tools and a RISC-V gcc found
+m5-build       PASS      72  3 .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax 31.31 MHz
+m5-gatesim     PASS    4298  20 of 20 runs PASS (rtl, synth, routed; PASS, FAIL-code and trap images; negatives)
+m5-equiv       PASS    3803  3 of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); 29 of 32 broken-netlist lines show a rejection
+m5-repeat      PASS      48  second build gives the same 3 bitstream hashes
+
+BITSTREAMS (sha256)
+052b61d093bfff99b16fe9cbe4404b8f59d3bdf70d065006b7631a588b87b02f  sim/build/gowin/proofchip.fs
+c72d6c1964beb3997d4e1d1f3d7f583dbdacc6cdd0411848a8cc823bdc689fad  sim/build/gowin/suite_break2.fs
+2981ca3579d2078c438fd00f8db3830143ce6c19cda9316475e1b078ce848382  sim/build/gowin/suite_trap.fs
+```
+
+`m2` and `rvf` at `08a3fa1`, as reported by the reviewer:
+
+- Native `m2`: `REPRODUCE PASS`, 851 s. Gatesim 21 of 21; equivalence: prove
+  PASS, cover PASS, 11 of 11 broken netlists rejected; repeat PASS. The 7 iCE40
+  hashes are those of section 5.3.
+- Container `m2`: `REPRODUCE PASS`, 4058 s. The 7 iCE40 hashes are those of
+  section 5.4.
+- `rvf`: `proofs: 44/44 PASS`, natively and in the container.
+
+The M2 files did not change between the earlier runs (sections 5.3 and 5.4) and
+`08a3fa1`, so the iCE40 hashes are the same in each environment.
+
+### 5.2 What has not been run
+
+- **A single `reproduce.sh all` invocation.** `all` runs exactly the `m2`, `m5`
+  and `rvf` sections in that order. Each part was run on its own from a fresh
+  clone and printed `REPRODUCE PASS` in both environments (section 5.1). But the
+  literal one-command sequential run was not made in either environment. It
+  would have taken about 2 h natively and about 4 h in the container on this
+  loaded Mac ([review-m5.md](review-m5.md) note 3).
+- **linux/amd64.** The Dockerfile pins the x86-64 archives and their sha256s
+  too, but no image was built or run on x86-64.
+- **The proposed CI workflow** has never run on GitHub (section 7).
+- **An idle machine.** All times above were measured under load.
+
+### 5.3 Earlier run: native, macOS, `all` at `8e61d33`
 
 `reproduce.sh all` from a fresh clone at `8e61d33`. That commit did not yet have
 the M5 proof and simulation scripts, so those two lines are FAIL "not in this
-checkout" here; that is the intended behaviour for a missing step. What is known
-about the M5 lines is in section 5.3.
+checkout" here; that is the intended behaviour for a missing step. The M5 lines
+at a later commit are in section 5.1.
 
 ```
 item           result    sec  detail
@@ -179,7 +258,7 @@ e2420eadd1393cd226795c5bf3c2e6b814d61cc0fa9af9026fd55b40a3c090e4  build/fpga/sor
 (The extra spaces after `cover` were a cosmetic bug in the detail text, since
 fixed.) `proofchip.bin` is a copy of `fib.bin`, so the two hashes are equal.
 
-### 5.2 Container (`proofchip-repro`, linux/arm64)
+### 5.4 Earlier runs: container (`proofchip-repro`, linux/arm64)
 
 Image built from `proofs/repro/Dockerfile` (2568 s, image id `bdf8854fd3ed`).
 The tool versions it reports: Yosys 0.72+51 (git `8721d6128`), SBY 0.72,
@@ -215,8 +294,9 @@ c99a03e91e453da6724bfb7c3136c637378b3814cb945b7cef82d15d264644b1  build/fpga/sor
 c7366d68de578aa3a81730c674a60185070444e4ef486d3843055584c9025e04  build/fpga/trap.bin
 ```
 
-`reproduce m5` at `53ff907`: stopped by hand after about 31 minutes, see
-section 5.3. Completed before the stop:
+`reproduce m5` at `53ff907`: stopped by hand after about 31 minutes. Its
+`run-gatesim.sh` runs were competing for the CPU with the prover's final runs, and
+it could not finish before that session's deadline. Completed before the stop:
 
 ```
 tools          PASS       0  all 12 tools and a RISC-V gcc found
@@ -236,38 +316,12 @@ Gowin bitstream hashes in the container:
 196bbd6b0c953fe6cf9b6e7aac5ff20ee7fb6e0832d81eef163b239d81ed97a7  sim/build/gowin/suite_trap.fs
 ```
 
-An earlier container run, at `8043f58` from another fresh clone (stopped for the
-reason in section 5.3), built the same `proofchip.fs` (`7830597a...`). The
+An earlier container run, at `8043f58` from another fresh clone (stopped because its
+`run-gatesim.sh` still had a bug that `a35c405` fixed), built the same `proofchip.fs` (`7830597a...`). The
 design sources are the same at both commits. This is a reproducibility check in
-the container, but it is not the `m5-repeat` line. The hashes differ from the
-Mac's (`0b1428e9...`), as expected, because nextpnr, Yosys and GCC differ (section 4).
-
-### 5.3 What was not completed, and why
-
-- **`m5-gatesim` and `m5-equiv` through `reproduce.sh`, natively and in the
-  container.** The first M5 runs (at `119ee3e` and `8043f58`) used a
-  `run-gatesim.sh` that judged every `break2` run as FAIL, because that image
-  rightly prints `suite FAIL sort`. `prover` fixed this in `a35c405`, so those
-  runs were stopped. The runs started again at `53ff907` competed for the CPU with
-  the prover's own final runs of the same scripts on the same netlists. The
-  native run was stopped at the prover's request. The container run was stopped
-  when it was clear that it could not finish before the deadline (6 of 16
-  simulations after 31 minutes, with the M5 proofs still to come).
-- So the table line PASS for `m5-gatesim` and `m5-equiv` has **not** been
-  observed from `reproduce.sh` in a fresh clone. The prover ran the same two
-  scripts directly on the shared checkout's build. Those results, and the netlist
-  hashes they apply to, are in [gowin.md](gowin.md) sections 11.2 and 11.4. They
-  are the prover's results, not the reproduce run's.
-- **`m5-repeat`** passed natively (section 5.1, `8e61d33`). In the container it
-  was not reached. The two separate container builds above gave the same hash.
-- **`reproduce.sh all` as one run with every line PASS** was not observed in
-  either environment.
-- **The M5 design changed after these runs.** Commit `b815952` (after `53ff907`)
-  added three external LED outputs to the board top and its CST, and `66a31e9`
-  grew `run-gatesim.sh` from 16 to 20 runs. The Gowin hashes and the M5 lines on
-  this page are for the design before `b815952`. A build at a later commit will
-  give other Gowin hashes. The M2 and riscv-formal results do not depend on
-  these files.
+the container, but it is not the `m5-repeat` line. These Gowin hashes are for the
+design before `b815952`. That commit added the external LED pins, so later
+builds give other hashes (section 5.1).
 
 ## 6. What a PASS does not show
 
@@ -283,8 +337,12 @@ Mac's (`0b1428e9...`), as expected, because nextpnr, Yosys and GCC differ (secti
 ## 7. CI
 
 `proofs/repro/github-workflow.yml` is a proposed GitHub Actions workflow. It is
-not active: the owner can copy it to `.github/workflows/reproduce.yml`. It builds
-the image, runs `reproduce all` on a fresh clone of the pushed commit, adds the
-table to the job summary, and keeps the logs and bitstreams as an artifact. It
-passes `--rvf-jobs 4` because the standard runner has 4 CPUs. It has been checked
-with actionlint, but it has not been run on GitHub.
+not active: the owner can copy it to `.github/workflows/reproduce.yml`. It runs
+`m2`, `m5` and `rvf` as three parallel jobs, because one sequential `all` would
+probably not fit in a job's time limit: on this Mac, under load, the container's
+`m5` alone took 137 minutes. Each job builds the image, runs its part on a fresh
+clone of the pushed commit, adds the table to the job summary, and keeps the
+logs and bitstreams as an artifact. Each job has GitHub's largest limit for a
+hosted runner, 360 minutes. It passes `--rvf-jobs 4` because the standard runner
+has 4 CPUs. It has been checked with actionlint, but it has never run on GitHub,
+so whether `m5` fits in 360 minutes on a 4-CPU runner is not known.
