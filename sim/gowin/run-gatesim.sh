@@ -29,6 +29,7 @@ ROOT=$PWD
 B=$ROOT/sim/build/gowin
 OUT=$ROOT/sim/build/gatesim-gowin
 EQ=$ROOT/proofs/equiv-gowin
+TB=${TB:-$ROOT/sim/gowin/tb_gowin.v}   # testbench (override for a pinned copy)
 for t in iverilog vvp verilator yosys python3; do
   command -v "$t" >/dev/null || { echo "gatesim: FAIL: $t not found" >&2; exit 1; }
 done
@@ -40,14 +41,15 @@ done
 for h in suite suite_break2 suite_trap; do
   [ -s "$B/$h.hex" ] || { echo "gatesim: FAIL: $B/$h.hex missing" >&2; exit 1; }
 done
-REPORT_ONLY=0
+REPORT_ONLY=0 ONLY=""
 case "${1:-}" in
   "") ;;
   --report-only) REPORT_ONLY=1 ;;      # judge the logs of the last run again
-  *) echo "usage: $0 [--report-only]" >&2; exit 2 ;;
+  --only) shift; ONLY=" $* " ;;        # run only these runs, in the existing OUT
+  *) echo "usage: $0 [--report-only | --only RUN...]" >&2; exit 2 ;;
 esac
 
-if [ "$REPORT_ONLY" = 0 ]; then
+if [ "$REPORT_ONLY" = 0 ] && [ -z "$ONLY" ]; then
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # --- netlists and cell models ---------------------------------------------------
@@ -84,11 +86,11 @@ run() {
   [ "$level" = rtl ] && defs=(-DRTL_IMAGE="\"$B/$(hexof "$net").hex\"" -DRTL_UNIT="$unit")
   {
     if [ "$sim" = iverilog ]; then
-      iverilog -g2012 -s tb_gowin "${defs[@]}" -o "$dir/sim.vvp" sim/gowin/tb_gowin.v $(sources "$level" "$net") &&
+      iverilog -g2012 -s tb_gowin "${defs[@]}" -o "$dir/sim.vvp" "$TB" $(sources "$level" "$net") &&
       vvp -n "$dir/sim.vvp" +variant="$variant" +unit="$unit" "$@"
     else
       verilator --binary --timing -O2 -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-UNOPTFLAT \
-        --top-module tb_gowin "${defs[@]}" -Mdir "$dir/obj" -o vsim sim/gowin/tb_gowin.v $(sources "$level" "$net") > "$dir/build.log" 2>&1 &&
+        --top-module tb_gowin "${defs[@]}" -Mdir "$dir/obj" -o vsim "$TB" $(sources "$level" "$net") > "$dir/build.log" 2>&1 &&
       "$dir/obj/vsim" +variant="$variant" +unit="$unit" "$@"
     fi
   } > "$log" 2>&1 || echo "GOWIN FAIL: a command failed" >> "$log"
@@ -110,13 +112,17 @@ judge() {
     "$([ "$expect" = pass ] || echo "(negative: must be caught)")" > "$OUT/$name.result"
 }
 export -f run judge sources hexof
-export OUT B RTL_SRC
+export OUT B RTL_SRC TB
 
 # --- the runs -------------------------------------------------------------------
 LIST=$(cat <<'EOF'
 vl-rtl-suite          verilator rtl    proofchip    suite  22 pass
 vl-synth-suite        verilator synth  proofchip    suite  22 pass
 vl-routed-suite       verilator routed proofchip    suite  22 pass
+vl-synth-break2       verilator synth  suite_break2 break2 12 pass
+vl-routed-break2      verilator routed suite_break2 break2 12 pass
+vl-synth-trap         verilator synth  suite_trap   trap   12 pass
+vl-routed-trap        verilator routed suite_trap   trap   12 pass
 iv-synth-suite-text   iverilog  synth  proofchip    suite  22 pass +text_only
 iv-routed-suite-text  iverilog  routed proofchip    suite  22 pass +text_only
 iv-rtl-suite-u12      iverilog  rtl    proofchip    suite  12 pass
@@ -139,6 +145,9 @@ if [ "$REPORT_ONLY" = 1 ]; then
   echo "$LIST" | while read -r name sim level net variant unit expect _; do
     judge "$name" "$sim" "$level" "$net" "$expect"
   done
+elif [ -n "$ONLY" ]; then
+  echo "$LIST" | while read -r name rest; do [[ $ONLY == *" $name "* ]] && echo "$name $rest"; done |
+    xargs -P "$jobs" -L 1 bash -uo pipefail -c 'run "$@"' _
 else
   echo "$LIST" | xargs -P "$jobs" -L 1 bash -uo pipefail -c 'run "$@"' _
 fi
