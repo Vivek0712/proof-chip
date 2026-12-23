@@ -40,7 +40,13 @@ check() {   # check LABEL GOLD_JSON GATE_JSON -> prints PASS / FAIL
   local label=$1 dir="$OUT/$1"
   mkdir -p "$dir"
   if ! python3 "$HERE/cut_netlist.py" "$2" "$3" "$dir" > "$dir/cut.txt" 2>&1; then
-    echo "FAIL (state elements do not correspond: $(grep -m1 MISMATCH "$dir/cut.txt" || tail -1 "$dir/cut.txt"))"; return
+    # Only a reported mismatch counts as a rejection; a crash is an ERROR.
+    if grep -q '^MISMATCH ' "$dir/cut.txt"; then
+      echo "FAIL (state elements do not correspond: $(grep -m1 '^MISMATCH ' "$dir/cut.txt"))"
+    else
+      echo "ERROR (cut_netlist.py failed without a MISMATCH line: $(tail -1 "$dir/cut.txt"))"
+    fi
+    return
   fi
   if run_yosys "$dir/sat.log" "
       read_verilog $OUT/cells_comb.v
