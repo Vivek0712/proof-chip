@@ -178,10 +178,73 @@ e2420eadd1393cd226795c5bf3c2e6b814d61cc0fa9af9026fd55b40a3c090e4  build/fpga/sor
 (The extra spaces after `cover` were a cosmetic bug in the detail text, since
 fixed.) `proofchip.bin` is a copy of `fib.bin`, so the two hashes are equal.
 
-
 ### 5.2 Container (`proofchip-repro`, linux/arm64)
 
-RESULT_DOCKER
+Image built from `proofs/repro/Dockerfile` (2568 s, image id `bdf8854fd3ed`).
+The tool versions it reports: Yosys 0.72+51 (git `8721d6128`), SBY 0.72,
+Bitwuzla 0.9.1, Icarus Verilog 14.0 (devel), nextpnr-ice40 and
+nextpnr-himbaechel `nextpnr-0.11.1-224-ga3fdf752`, xPack GCC 15.2.0, Python
+3.12.12. The three parts were run at the same time in three containers, each a
+fresh clone of `/src`.
+
+`reproduce rvf` at `8043f58`, exit 0, 374 s wall:
+
+```
+tools          PASS       0  all 9 tools and a RISC-V gcc found
+rvformal       PASS     351  proofs: 44/44 PASS
+```
+
+`reproduce m2` at `8043f58`:
+
+RESULT_DOCKER_M2
+
+`reproduce m5` at `53ff907`: stopped by hand after about 31 minutes, see
+section 5.3. Completed before the stop:
+
+```
+tools          PASS       0  all 12 tools and a RISC-V gcc found
+m5-build       PASS     139  3 .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax 30.74 MHz
+```
+
+and 6 of the 16 gate-level runs of `sim/gowin/run-gatesim.sh`, all PASS:
+`iv-rtl-suite-u12`, `iv-rtl-break2`, `iv-rtl-trap`, `vl-rtl-suite`, and the
+negatives `neg-rtl-char` and `neg-rtl-code` (both caught as intended). These are
+all RTL-level runs; no synthesised or routed netlist run had finished.
+
+Gowin bitstream hashes in the container:
+
+```
+7830597ac32f47f1f9715a732ba63ce99e524fa0d555c3ec07e8da3763335b34  sim/build/gowin/proofchip.fs
+3eca74abb1366bc1644074202b7053115f76b42874632c3a5bd999e711bd2933  sim/build/gowin/suite_break2.fs
+196bbd6b0c953fe6cf9b6e7aac5ff20ee7fb6e0832d81eef163b239d81ed97a7  sim/build/gowin/suite_trap.fs
+```
+
+An earlier container run, at `8043f58` from another fresh clone (stopped for the
+reason in section 5.3), built the same `proofchip.fs` (`7830597a...`). The
+design sources are the same at both commits. This is a reproducibility check in
+the container, but it is not the `m5-repeat` line. The hashes differ from the
+Mac's (`0b1428e9...`), as expected, because nextpnr, Yosys and GCC differ (section 4).
+
+### 5.3 What was not completed, and why
+
+- **`m5-gatesim` and `m5-equiv` through `reproduce.sh`, natively and in the
+  container.** The first M5 runs (at `119ee3e` and `8043f58`) used a
+  `run-gatesim.sh` that judged every `break2` run as FAIL, because that image
+  rightly prints `suite FAIL sort`. `prover` fixed this in `a35c405`, so those
+  runs were stopped. The runs started again at `53ff907` competed for the CPU with
+  the prover's own final runs of the same scripts on the same netlists. The
+  native run was stopped at the prover's request. The container run was stopped
+  when it was clear that it could not finish before the deadline (6 of 16
+  simulations after 31 minutes, with the M5 proofs still to come).
+- So the table line PASS for `m5-gatesim` and `m5-equiv` has **not** been
+  observed from `reproduce.sh` in a fresh clone. The prover ran the same two
+  scripts directly on the shared checkout's build. Those results, and the netlist
+  hashes they apply to, are in [gowin.md](gowin.md) sections 11.2 and 11.4. They
+  are the prover's results, not the reproduce run's.
+- **`m5-repeat`** passed natively (section 5.1, `8e61d33`). In the container it
+  was not reached. The two separate container builds above gave the same hash.
+- **`reproduce.sh all` as one run with every line PASS** was not observed in
+  either environment.
 
 ## 6. What a PASS does not show
 
