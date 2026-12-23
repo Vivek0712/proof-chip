@@ -243,6 +243,51 @@ Outputs in `sim/build/gowin/`: `proofchip.fs` (the bitstream to load), `proofchi
 RTL smoke test (port, throwaway testbench under `sim/build/smoke/`, not committed; the gate-level testbench is `prover`'s, section 11.4): iverilog of the board top with `UNIT_LOG2 = 16`. `suite.hex` printed the exact section 8.2 text plus `suite PASS`, and the LED pin went lit 4T, dark 4T, then stayed lit (pin low, `LED_ACTIVE_LOW = 1`). `suite_break2.hex` printed `suite FAIL sort` and the LED repeated 2 pulses of 1T, then 7T dark (the last pulse's dark T plus the 6T pause). `suite_trap.hex` gave 4 pulses. The suite finishes about 0.4 M cycles (16 ms) after reset, well inside the 8T lamp test (1.24 s at 27 MHz).
 
 ### 11.2 Equivalence and gate (`prover`)
+
+**Which design these results are for.** Sections 11.2 and 11.4 were run on the `build.sh` outputs built at 16:21 from `rtl/gowin` as committed in `b37d46d`. Later, `b815952` (bench) added three external LEDs (`LED_PASS`, `LED_FAIL`, `LED_RUN`) to the board top and CST. That change does not touch the core, so P1 still holds for it, but P2 and the gate-level simulations must be re-run on the new build. bench took that on (board post of 18:0x). Until a re-run is recorded here, P2 and 11.4 apply to the netlists with the hashes given below, not to HEAD's board top.
+
+Run on the Mac on 2026-12-23: Yosys 0.72, SBY 0.72, Bitwuzla (the SMT solver for P1), minisat inside `yosys sat` for P2. The netlists are the `build.sh` outputs of section 11.1 (`proofchip.json` sha256 `86b505bc…`, `proofchip.pnr.json` sha256 `fadecc55…`). Entry point: `proofs/equiv-gowin/run.sh`, after `sim/gowin/build.sh`. It prints one line per check and exits 0 only if every item passes.
+
+Files in `proofs/equiv-gowin/`: `run.sh`; `equiv-core.sh` (P1, adapted from M2's `proofs/equiv/run-equiv.sh`; M2's files are unchanged); `miter.sv` (M2's miter, with the 36-bit BSRAM word as the only change); `break_netlist.py` (P1 mutations); `routed-equiv.sh` and `cut_netlist.py` (P2); `bsram_models.v` and `routed_models.v` (cell models, see "Trusted models" below); `cells.py` (assembles the cell library).
+
+**Results**
+
+| Item | Netlist | Result |
+|---|---|---|
+| P1 | `proofchip_core` in `sim/build/gowin/proofchip.json`, the netlist that nextpnr places | 2-induction (unbounded): **PASS**. Cover, 7 targets: **PASS**. |
+| P1n | 13 broken copies of that netlist | **13 of 13 rejected**, each with a counterexample from reset (BMC depth 8, steps 1 to 3) |
+| P1s | standalone `synth_gowin -nolutram -noiopads -top proofchip_core` | 2-induction **PASS**, cover **PASS**. Broken copies: **12 rejected**. The 13th, `mux_swap`, is **proven equivalent** to the RTL by k-induction: the two inputs of that `MUX2_LUT5`, deep in a `MUX2_LUT8` tree, never differ when it matters. It is not a broken netlist (see below). |
+| P2 | `proofchip.pnr.json` (routed, written back by nextpnr) against `proofchip.json` (synthesis), **whole board design** | **PASS**: 180 flip-flops and 6 block RAMs matched one to one, by name, cell type and every parameter (including all 64 `INIT_RAM` rows of each BSRAM and every flip-flop `INIT`); 936 state-element input pins compared by SAT (12 pins that are `x` in synthesis are not compared) |
+| P2n | 4 broken copies of the routed netlist | **4 of 4 rejected** |
+| P3 | `contracts/run-proofs.sh 8 bitwuzla` on the unchanged `rtl/proofchip_core.v` | **44/44 PASS** (`build/proof-status.txt`) |
+
+On an idle Mac, P1's proof and cover take about 5 minutes. The final `run.sh` took 64 minutes on a machine loaded by other runs (load average about 90 on 14 cores). `rtl/proofchip_core.v`, `contracts/` and `.github/` are unchanged (`git diff` against `main` is empty for them).
+
+**P1: method and assumptions.** These are M2's (fpga.md 12.3). Both sides are flattened, memories become flip-flops, and power-up values are dropped, so they are free. The miter compares every output in every cycle after the first edge, plus `state`, `pc_q`, `insn_q`, and x1 to x31 against **both** `SDPX9B` copies of the register file (word i, bits 31:0). The assumptions are about the first cycle only: A1, `rst` is high at the first edge; A2, `insn_q` powers up equal; A3, the registers power up equal in the RTL and in both BSRAM copies. A3 holds in the routed design: P2 checks that both register-file BSRAMs have equal `INIT_RAM` parameters, and they are all zero in `proofchip.json`. Before the proof, a structural check requires exactly 2 `SDPX9B` cells, no other RAM cell, and every clock pin on `clk`, because the proof has one clock.
+
+**P1 negatives** (`break_netlist.py`; cells are picked by position, evenly spread): 6 LUTs with an inverted output (`lut0` to `lut5`); one `ALU` changed from ADDSUB to SUB; one `DFFRE` turned into a `DFFE`, so it loses its reset; one `DFFE` with its clock enable tied high; register-file BSRAM 2 losing writes to byte lane 0; BSRAM 1 with its lowest read-address bit replaced by `rst`; one forwarding flip-flop capturing 0; one `MUX2_LUT5` with its inputs swapped. Each result is printed as a rejection only if SBY reports FAIL with a failing assertion in a BMC step from reset. ERROR, or a mutation that could not be applied, counts as a failure of the run. In the first version, `alu_mode` changed ADDSUB to ADD. That was an **equivalent mutant**: Yosys ties `I3` high on that cell, where ADDSUB already adds. The proof correctly did not reject it, and the mutation was replaced by ADDSUB to SUB. Cells are picked by position, so equivalent mutants can occur. `equiv-core.sh` therefore gives a mutant that survives the depth-8 BMC the same unbounded proof as P1. If that proof succeeds, the mutant is reported as `EQUIVALENT` and not counted as a rejection; if it does not, the run fails. The run also fails if fewer than 10 mutants are rejected. This happened once: `mux_swap` on the standalone netlist (`sim/build/equiv-gowin/standalone/mux_prove`: "successful proof by k-induction"). The same mutation on the placed netlist hits a different cell and is rejected. The final `run.sh` printed P1s as FAIL (12 of 13) under the old rule. The standalone line was then rerun with the new rule (`sim/build/equiv-gowin/p1-standalone2.log`); see the end of this section.
+
+**P2: method.** `cut_netlist.py` cuts every flip-flop and every block RAM on both sides: outputs become shared free inputs, and input pins become compared outputs. It requires both sides to have exactly the same such cells (by instance name), with the same type (nextpnr renames `SDPX9B` to `SDP` and `SPX9` to `SP`) and identical parameters. A SAT miter (`miter -equiv`, then `sat -prove-asserts`, 33,167 cells) then proves that the remaining LUT, MUX, ALU and IO logic computes every compared pin identically from the same state and pin inputs. Together these give equivalence of the two sequential circuits from the same initial state, for every input sequence: an unbounded result, with flip-flops and BSRAMs as matched opaque state elements. The 4 negatives are: one LUT inverted, one `DFFRE` turned into a `DFFE`, one `INIT_RAM` bit of the program RAM flipped, and one routed ALU's 16-bit table inverted. Two first-version negatives flipped a single bit (`INIT` bit 0 of a LUT, and bit 4 of an ALU table). SAT showed that neither bit ever reaches a compared output (an unused input combination, and the `I3 = 0` half of an adding ALU), so they were equivalent mutants and were replaced by inversions.
+
+What P2 changes or assumes on the routed side, all printed by the script:
+
+- nextpnr adds 32 chain-head ALUs with an unconnected `CIN`. These are given `CIN = 0`. This is an assumption about the carry into the first position of a chain on the chip, as nextpnr makes it.
+- `GSR` must have `GSRI` tied to VCC, and `SDP` pins `WREA`, `WREB` and `OCEB` must be tied to VCC; this is checked, and the pins are then dropped.
+- The parameters `NET_I` and `NET_O` on IO buffers are routing notes and are dropped.
+- Constant-driver cells are replaced by the constants.
+
+**Which layer is proven and which is only simulated**
+
+| Layer | Status |
+|---|---|
+| RTL core = synthesised core (`proofchip.json`) | **proven**, unbounded (P1), under A1 to A3 and the trusted models |
+| Synthesised board design = routed board design (`proofchip.pnr.json`) | **proven**, unbounded (P2), with the routed-cell models and the chain-head `CIN = 0` assumption |
+| SoC and board logic around the core at RTL (`proofchip_soc`, `soc_ram`, `uart_tx`, `led_report`, the top) against their netlist | **simulated only** (11.4). P2 covers this logic only from synthesis to routing, not from RTL to synthesis. |
+| Routed netlist to bitstream (`gowin_pack`), the bitstream format, the chip | **trusted**; not proven and not simulated. P4 (`gowin_unpack` of the `.fs`, then simulation) was not done in the time available. |
+| Timing | nextpnr's timing model only (11.1) |
+
+**Trusted models.** Yosys 0.72 has no simulation model for any Gowin block RAM: `SDPX9B` and `SPX9` are blackboxes in `gowin/cells_xtra_gw1n.v` and `gowin/cells_sim.v`. `bsram_models.v` is written from the contract that Yosys itself assumes when it maps memories to these cells (`gowin/brams.txt`, `gowin/brams_map.v`). Where that contract says nothing, the model is conservative: a read and a write of the same word in the same cycle returns an unconstrained value (a free input in the proof, x in simulation), and a block select or address-mode bit outside the contract corrupts the data. Unsupported parameter values stop elaboration. `routed_models.v` models nextpnr's routed forms. For `ALU`, nextpnr adds an `I2` pin, folds constants into `RAW_ALU_LUT`, and inserts `C2L`/`ONE2C` chain ends. The model reads S = LUT[I3 I2 I1 I0], C = LUT[0 0 I1 I0], SUM = S xor CIN, COUT = S ? CIN : C. With `I2 = 1` this reproduces Yosys's `ALU` model for every mode in apicula's table (`apycula/chipdb.py`); P2 in effect checks it against Yosys's model on all 370 ALUs of the design. `SDP` and `SP` are thin wrappers over the two BSRAM models. Everything else (Yosys's `cells_sim.v` for LUT, MUX, DFF, ALU and IO cells) is trusted as in M2.
+
 ### 11.3 Board run script (`port`)
 
 `sim/gowin/board-run.sh [--fs FILE] [--flash] [--uart DEVICE] [--seconds N] [--check-capture FILE]`:
@@ -261,6 +306,23 @@ Tested today (2026-12-23), with no board attached:
 
 Not tested, because they need the board: that openFPGALoader finds the BL702 as `tangnano4k`, the SRAM load itself, the real serial path (`stty` on a USB-serial device), the LED polarity and the header position of pin 47. Whether the BL702 gives the FPGA a UART is still open (F6); if a second serial device appears when the board is plugged in, try it with `--uart`.
 ### 11.4 Gate-level simulation (`prover`)
+
+Run on the Mac on 2026-12-23: iverilog 12, Verilator 5.054, with the netlists of 11.1 (`proofchip.json` sha256 `86b505bc…`, `proofchip.pnr.json` sha256 `fadecc55…`; built from `rtl/gowin` as committed in `b37d46d`). No board: these are simulations.
+
+`sim/gowin/run-gatesim.sh`, after `build.sh`, runs one testbench, `sim/gowin/tb_gowin.v`. It drives only the pins `CLK` (27 MHz) and `KEY1_N`, and reads only `LED` and `UART_TX`. A run passes only if all of the following hold:
+
+1. The UART text, decoded at the nominal 115,200 baud, equals the testbench's own copy of fpga.md 8.2 (fib, sort and primes), followed by `suite PASS` (or `suite FAIL sort` for `suite_break2`). It must have no framing error, no false start bit, and no extra byte.
+2. The LED at the pin goes through the lamp test: lit 4T, then dark 4T, with each edge within 4 cycles of its expected time. Any running toggles must lie exactly on the T/2 grid. Then, for PASS, it stays lit for at least 16T with no edge. For FAIL n, each pulse is lit T and dark T, followed by the pause; the frames are checked edge by edge for frames 2 and 3, and frame 1 back from them.
+3. After a KEY1 press (held for 100 cycles, during which `LED` must be lit and `UART_TX` idle), the same text appears again, and the LED pattern again. This shows that the `.data` copy works without reloading the RAM.
+4. The pins are never x (iverilog runs only).
+
+Three levels: `rtl` (`rtl/` sources); `synth` (`<name>.synth.v`, the netlist nextpnr places, with Yosys's `gowin/cells_sim.v` plus `bsram_models.v`); `routed` (`<name>.pnr.json` written back by nextpnr, prepared by `cut_netlist.py --prep` exactly as for P2, then `write_verilog`, plus `routed_models.v`). One T of the shipped design (`UNIT_LOG2 = 22`) is 4.2 M cycles, so one run of check 2 needs about 10^8 cycles. iverilog runs the gate-level netlists at only a few thousand cycles per second. The shipped netlist is therefore checked in full by **Verilator** (2-state) at all three levels. With **iverilog** (4-state), it is checked for the text, the KEY1 re-run and the lit start of the lamp test (`+text_only`). The `suite_break2` and `suite_trap` netlists (`UNIT_LOG2 = 12`, built by `build.sh` for this purpose) are checked in full with iverilog at all three levels. This is the smaller-unit case that section 8 allows: the PASS run uses the shipped bitstream's own netlist.
+
+GATESIM_TABLE
+
+The UART text of each run is in `sim/build/gatesim-gowin/<run>.log`. The suite finishes 16.6 ms after reset (17.0 ms for `suite_break2`), about 0.45 M cycles, so with `UNIT_LOG2 = 22` the LED shows lamp test, then steady lit, and no running toggles (Verilator logs: `0 running toggles`). With `UNIT_LOG2 = 12` the lamp test ends first, so about 200 running toggles on the T/2 grid come before the blink code.
+
+What these simulations do not cover: timing (none of these simulations has delays); the real behaviour of the Gowin BSRAM, ALU and other cells beyond the trusted models (11.2); `gowin_pack` and the bitstream; the chip; the LED polarity (`LED_ACTIVE_LOW = 1` is assumed). Verilator is 2-state, so x-propagation is checked only in the iverilog runs.
 
 ## 12. Known limits
 
