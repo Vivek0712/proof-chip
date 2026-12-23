@@ -40,6 +40,14 @@ done
 for h in suite suite_break2 suite_trap; do
   [ -s "$B/$h.hex" ] || { echo "gatesim: FAIL: $B/$h.hex missing" >&2; exit 1; }
 done
+REPORT_ONLY=0
+case "${1:-}" in
+  "") ;;
+  --report-only) REPORT_ONLY=1 ;;      # judge the logs of the last run again
+  *) echo "usage: $0 [--report-only]" >&2; exit 2 ;;
+esac
+
+if [ "$REPORT_ONLY" = 0 ]; then
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # --- netlists and cell models ---------------------------------------------------
@@ -52,6 +60,7 @@ for n in proofchip suite_break2 suite_trap; do
   yosys -q -p "read_json $OUT/$n.routed.json; write_verilog -noattr $OUT/$n.routed.v" > "$OUT/$n.routed.log" 2>&1 \
     || { echo "gatesim: FAIL: writing $n.routed.v" >&2; exit 1; }
 done
+fi
 RTL_SRC="rtl/proofchip_core.v rtl/fpga/proofchip_soc.v rtl/fpga/soc_ram.v rtl/fpga/uart_tx.v rtl/gowin/led_report.v rtl/gowin/proofchip_tangnano4k.v"
 
 # sources LEVEL NETLIST -> the files for that level
@@ -83,15 +92,24 @@ run() {
       "$dir/obj/vsim" +variant="$variant" +unit="$unit" "$@"
     fi
   } > "$log" 2>&1 || echo "GOWIN FAIL: a command failed" >> "$log"
+  judge "$name" "$sim" "$level" "$net" "$expect"
+}
+
+# judge NAME SIM LEVEL NETLIST EXPECT: the verdict of a finished run, from its log.
+# Only lines that start with FAIL or GOWIN FAIL are testbench failures: the UART
+# text itself may contain "FAIL" ("suite FAIL sort").
+judge() {
+  local name=$1 sim=$2 level=$3 net=$4 expect=$5 log=$OUT/$1.log verdict=FAIL
+  [ -f "$log" ] || echo "GOWIN FAIL: no log" > "$log"
   case $expect in
-    pass) grep -qx 'GOWIN PASS' "$log" && ! grep -q 'FAIL' "$log" && verdict=PASS ;;
+    pass) grep -qx 'GOWIN PASS' "$log" && ! grep -qE '^(FAIL|GOWIN FAIL)' "$log" && verdict=PASS ;;
     fail:*) grep -qx 'GOWIN FAIL' "$log" && grep -qE "${expect#fail:}" "$log" &&
-            ! grep -q 'a command failed' "$log" && verdict=PASS ;;
+            ! grep -qE 'a command failed|no log' "$log" && verdict=PASS ;;
   esac
   printf '%-34s %-9s %-7s %-13s %-7s %s\n' "$name" "$sim" "$level" "$net" "$verdict" \
     "$([ "$expect" = pass ] || echo "(negative: must be caught)")" > "$OUT/$name.result"
 }
-export -f run sources hexof
+export -f run judge sources hexof
 export OUT B RTL_SRC
 
 # --- the runs -------------------------------------------------------------------
@@ -116,7 +134,14 @@ EOF
 )
 jobs=${JOBS:-$(( $(getconf _NPROCESSORS_ONLN) - 2 ))}
 [ "$jobs" -ge 1 ] || jobs=1; [ "$jobs" -le 10 ] || jobs=10
-echo "$LIST" | xargs -P "$jobs" -L 1 bash -uo pipefail -c 'run "$@"' _
+if [ "$REPORT_ONLY" = 1 ]; then
+  # Judge the logs of the previous run again (same logs, current verdict rules).
+  echo "$LIST" | while read -r name sim level net variant unit expect _; do
+    judge "$name" "$sim" "$level" "$net" "$expect"
+  done
+else
+  echo "$LIST" | xargs -P "$jobs" -L 1 bash -uo pipefail -c 'run "$@"' _
+fi
 
 failed=0
 echo
