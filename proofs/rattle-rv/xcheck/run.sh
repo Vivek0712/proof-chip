@@ -6,7 +6,12 @@
 #
 #   run.sh [COUNT] [SEED]      default 10000 20261223
 #   XSTEP=PATH run.sh          use this xstep instead of building it with bazel
-#   JOBS=N run.sh              parts to run side by side, default 4
+#   JOBS=N run.sh              simulations to run side by side, default 4
+#
+# xstep is an x86-64 Linux program. Where there is no bazel (the Mac), it is built and run on
+# the Rattle box, through RATTLE_BOX (default: rr.sh of the harness next to this repository).
+# That needs the same sources on the box, in ~/work/proof-chip; run.sh checks this and never
+# changes them.
 set -euo pipefail
 cd "$(dirname "$0")"
 root=$(cd ../../.. && pwd)
@@ -19,15 +24,38 @@ for t in iverilog vvp python3; do
     command -v "$t" >/dev/null || { echo "error: $t not found" >&2; exit 1; }
 done
 
-if [ -z "${XSTEP:-}" ]; then
-    (cd .. && bazel build //xstep) || { echo "error: xstep did not build" >&2; exit 1; }
-    XSTEP=$(cd .. && pwd)/$(cd .. && bazel cquery --output=files //xstep 2>/dev/null | head -1)
-fi
-[ -x "$XSTEP" ] || { echo "error: $XSTEP is not a program" >&2; exit 1; }
-
 out=build
 rm -rf "$out"
 mkdir -p "$out"
+
+# xstep_all INPUT OUTPUT: run the proved interpreter on all programs
+box=${RATTLE_BOX:-$root/../proof-chip-harness/rattle-box/rr.sh}
+if [ -n "${XSTEP:-}" ]; then
+    [ -x "$XSTEP" ] || { echo "error: $XSTEP is not a program" >&2; exit 1; }
+    where=$XSTEP
+    xstep_all() { "$XSTEP" < "$1" > "$2"; }
+elif command -v bazel >/dev/null; then
+    (cd .. && bazel build //xstep) || { echo "error: xstep did not build" >&2; exit 1; }
+    where="bazel, on this machine"
+    xstep_all() { ../bazel-bin/xstep/xstep < "$1" > "$2"; }
+elif [ -x "$box" ]; then
+    where="bazel, on the Rattle box"
+    sources=$(cd .. && git ls-files -- .bazelversion MODULE.bazel BUILD.bazel src specs proofs rvcc xstep)
+    # The names are plain, so they can go through the remote shell as they are.
+    (cd .. && cksum $sources) > "$out/sources.here"
+    "$box" "cd ~/work/proof-chip/proofs/rattle-rv && cksum" $sources > "$out/sources.box" < /dev/null ||
+        { echo "error: cannot read the sources on the Rattle box" >&2; exit 1; }
+    diff "$out/sources.here" "$out/sources.box" ||
+        { echo "error: the Rattle box has other sources than this checkout; copy them there first" >&2; exit 1; }
+    xstep_all() {
+        gzip -c "$1" | "$box" "set -eo pipefail; cd ~/work/proof-chip/proofs/rattle-rv; \
+            bazel build //xstep < /dev/null >&2; gunzip | bazel-bin/xstep/xstep | gzip" > "$2.gz" &&
+            gunzip -c "$2.gz" > "$2"
+    }
+else
+    echo "error: need XSTEP=PATH, bazel, or the Rattle box" >&2
+    exit 1
+fi
 
 # compile CORE OUTPUT
 compile() {
@@ -48,24 +76,23 @@ join() {
     return "$rc"
 }
 
-echo "xstep: $XSTEP"
+echo "xstep: $where"
 echo "core:  $(git -C "$root" rev-parse HEAD 2>/dev/null || echo 'no git'), $(cksum < "$root/rtl/proofchip_core.v")"
 python3 gen.py --seed "$seed" --count "$count" --out "$out/vectors.txt"
 compile "$root/rtl/proofchip_core.v" "$out/core"
 
 # The programs are independent, so run them in parts, side by side.
 split -l $(((count + jobs - 1) / jobs)) "$out/vectors.txt" "$out/part."
-pids=()
+xstep_all "$out/vectors.txt" "$out/rattle.txt" 2> "$out/xstep.log" &
+pids=($!)
 k=0
 for part in "$out"/part.??; do
-    "$XSTEP" < "$part" > "$part.rattle" &
-    pids+=($!)
     core "$out/core" "$part" "$part.core" "$((seed + k))" &
     pids+=($!)
     k=$((k + 1))
 done
-join "${pids[@]}" || { echo "error: a run did not finish normally" >&2; exit 1; }
-cat "$out"/part.??.rattle > "$out/rattle.txt"
+join "${pids[@]}" ||
+    { tail -5 "$out/xstep.log"; echo "error: a run did not finish normally" >&2; exit 1; }
 cat "$out"/part.??.core > "$out/core.txt"
 
 python3 compare.py "$out/vectors.txt" "$out/rattle.txt" "$out/core.txt" "$count"
