@@ -55,9 +55,9 @@ several times faster:
 | Step | Native (Homebrew) | Container (linux/arm64 VM on the same Mac) |
 |---|---|---|
 | `docker build` | - | 2568 s (most of it the 1.1 GB download and unpacking) |
-| `m2-build`, `m2-repeat` | 169 s, 238 s | 234 to 261 s |
+| `m2-build`, `m2-repeat` | 169 s, 238 s | 234 to 261 s, 87 s |
 | `m2-gatesim` | 531 s | 862 s |
-| `m2-equiv` | 2277 s | RESULT_DOCKER_M2_EQUIV |
+| `m2-equiv` | 2277 s | 2422 s |
 | `m5-build`, `m5-repeat` | 204 to 260 s, 230 s | 139 to 231 s |
 | `m5-gatesim` | not completed through `reproduce.sh` (section 5.3); prover estimates about 60 min under this load | stopped after 6 of 16 runs, about 30 min (section 5.3) |
 | `m5-equiv` | not completed through `reproduce.sh` (section 5.3); prover reports about 25 min idle | not run (section 5.3) |
@@ -194,9 +194,25 @@ tools          PASS       0  all 9 tools and a RISC-V gcc found
 rvformal       PASS     351  proofs: 44/44 PASS
 ```
 
-`reproduce m2` at `8043f58`:
+`reproduce m2` at `8043f58`, exit 0, 3652 s wall, `REPRODUCE PASS`:
 
-RESULT_DOCKER_M2
+```
+item           result    sec  detail
+tools          PASS       0  all 13 tools and a RISC-V gcc found
+m2-build       PASS     261  6 bitstreams; constraint 12 MHz, fib Fmax 17.34 MHz (nextpnr), 16.38 MHz (icetime)
+m2-gatesim     PASS     862  21 of 21 runs PASS (rtl, synth, routed x fib sort primes bus trap done + 1 negative)
+m2-equiv       PASS    2422  prove PASS, cover PASS, 11 of 11 broken netlists rejected
+m2-repeat      PASS      87  second build gives the same 7 bitstream hashes
+
+BITSTREAMS (sha256)
+8982bb14ab5724f785aba1c62388365cd1dbb0181777fe61416d3769d2fdec68  build/fpga/bus.bin
+3581c740e3df536e6a1c4784f23893e4ee7f547483b2317529a539d34fa1cdc9  build/fpga/done.bin
+419ab383965fc66bcc95cb7b81e383e35a86a922b32bb46f4ff8ad4635a7d437  build/fpga/fib.bin
+e12d635ad6c6383f323dddb2adf18205603280ab686f43b2db59ec779903c44a  build/fpga/primes.bin
+419ab383965fc66bcc95cb7b81e383e35a86a922b32bb46f4ff8ad4635a7d437  build/fpga/proofchip.bin
+c99a03e91e453da6724bfb7c3136c637378b3814cb945b7cef82d15d264644b1  build/fpga/sort.bin
+c7366d68de578aa3a81730c674a60185070444e4ef486d3843055584c9025e04  build/fpga/trap.bin
+```
 
 `reproduce m5` at `53ff907`: stopped by hand after about 31 minutes, see
 section 5.3. Completed before the stop:
@@ -245,6 +261,12 @@ Mac's (`0b1428e9...`), as expected, because nextpnr, Yosys and GCC differ (secti
   was not reached. The two separate container builds above gave the same hash.
 - **`reproduce.sh all` as one run with every line PASS** was not observed in
   either environment.
+- **The M5 design changed after these runs.** Commit `b815952` (after `53ff907`)
+  added three external LED outputs to the board top and its CST, and `66a31e9`
+  grew `run-gatesim.sh` from 16 to 20 runs. The Gowin hashes and the M5 lines on
+  this page are for the design before `b815952`. A build at a later commit will
+  give other Gowin hashes. The M2 and riscv-formal results do not depend on
+  these files.
 
 ## 6. What a PASS does not show
 
