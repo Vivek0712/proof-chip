@@ -120,6 +120,11 @@ Pin table for `rtl/gowin/tangnano4k.cst`:
 | `KEY1_N` | 14 | `IO_TYPE=LVCMOS18 PULL_MODE=UP` | reset, low when pressed |
 | `LED` | 10 | `IO_TYPE=LVCMOS33 DRIVE=8` | result (section 6) |
 | `UART_TX` | 47 | `IO_TYPE=LVCMOS33` | 115,385 baud, 8N1, to an external 3.3 V USB-serial adapter |
+| `LED_PASS` | 39 | `IO_TYPE=LVCMOS33 DRIVE=8` | external green LED, active high, header R17 (docs/bench.md) |
+| `LED_FAIL` | 40 | `IO_TYPE=LVCMOS33 DRIVE=8` | external red LED, active high, header R16 |
+| `LED_RUN` | 41 | `IO_TYPE=LVCMOS33 DRIVE=8` | external yellow LED, active high, header R15 |
+
+The three external LEDs (added by `bench`, commit `b815952`) are bank 1 (3.3 V) header pins that the Sipeed pinout image marks as camera DVP pins (39 PIXDATA8, 40 PIXDATA9, 41 DVP_PCLK), so the camera ribbon must be unplugged. Pin 47 (`UART_TX`) is header position R12, and GND is L3/L4. Sources, header positions, LED currents and the reasons for this choice: docs/bench.md section 2 (source B1, `Tang_nano_4K_0813.jpg` in sipeed_wiki at `e9eb4e2d8452`).
 
 The CST must name every port, so that a misspelt name is an error. If nextpnr only warns about an unconstrained IO, `build.sh` should fail on that warning.
 
@@ -347,6 +352,18 @@ Note on the verdicts. The first version of the script counted any line containin
 The UART text of each run is in `sim/build/gatesim-gowin/<run>.log`. The suite finishes 16.6 ms after reset (17.0 ms for `suite_break2`), about 0.45 M cycles, so with `UNIT_LOG2 = 22` the LED shows lamp test, then steady lit, and no running toggles (Verilator logs: `0 running toggles`). With `UNIT_LOG2 = 12` the lamp test ends first, so about 200 running toggles on the T/2 grid come before the blink code.
 
 What these simulations do not cover: timing (none of these simulations has delays); the real behaviour of the Gowin BSRAM, ALU and other cells beyond the trusted models (11.2); `gowin_pack` and the bitstream; the chip; the LED polarity (`LED_ACTIVE_LOW = 1` is assumed). Verilator is 2-state, so x-propagation is checked only in the iverilog runs.
+
+### 11.5 External LEDs: rebuild and rerun on the new design (`bench`)
+
+Commit `b815952` added `LED_PASS`, `LED_FAIL` and `LED_RUN` to the top, the CST and `tb_gowin.v`, so the results in 11.1, 11.2 and 11.4 apply to the netlists built before it, with the hashes named there. On the new design, on the Mac, 2026-12-23, in a private clone (`sim/build/bench/clone`, the committed tree), with nothing changed but the build:
+
+- `sim/gowin/build.sh`: exit 0; routed Fmax 36.54 MHz at the 27 MHz constraint (seed 1); 7/124 IOB, LUT4 2749/4608; `proofchip.fs` sha256 `2da6b9f0ab97c0f120033ef89631be16cbe1c90291f700dbd1618fd4e23cac4b`; `proofchip.pnr.json` sha256 `2586c39c…`.
+- P1: not rerun. The `proofchip_core` module in `proofchip.synth.v` is byte-identical to the one in the earlier build (sha256 of the module text `23264794…` in both), so the core netlist P1 proves did not change.
+- P2: `proofs/equiv-gowin/routed-equiv.sh --negative` on the new build: routed = synthesised, whole board, **PASS**; 4/4 broken routed netlists rejected.
+- `sim/gowin/run-gatesim.sh` (66a31e9 version, 20 runs) with the new testbench, which also checks the three LED pins in every run: in reset and at the first character only yellow; after the text yellow off once, then only green (suite) or only red (break2, trap), each rising once, never both, again after the KEY1 re-run. Results: **20/20 as expected, `GATESIM PASS`**: the 16 positive runs PASS at rtl, synth and routed level (including `iv-synth-suite-text`, `iv-synth-break2` and `iv-synth-trap`, 4-state), and the 4 negative runs are caught. Log: `sim/build/bench/gatesim.log`. The files used (top, CST, testbench, `run-gatesim.sh`, `build.sh`, `led_report.v`) were compared with the commit and are identical.
+- Negative checks of the new checks (RTL, by hand): a top whose green LED follows `fault` instead of `done`, and one whose yellow LED ignores `fault`, were both rejected (`FAIL EXT`).
+
+Not verified: anything on the board; `proofs/equiv-gowin/run.sh` in full on the new build (only P2 was rerun; P1 by the identical core netlist).
 
 ## 12. Known limits
 

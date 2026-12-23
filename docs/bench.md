@@ -300,6 +300,19 @@ together, both after power-on and after a KEY1 re-run. This is done on the RTL,
 the synthesised netlist and the routed netlist, as for the on-board LED. The
 negative runs with a wrong expected LED code (`+want_code`) must fail.
 
+Two extra negative checks of the external-LED checks themselves (RTL, run by
+hand, logs under `sim/build/bench/neg/`): a top whose green LED follows `fault`
+instead of `done` (suite firmware), and a top whose yellow LED ignores `fault`
+(trap firmware). The testbench rejected both, with `FAIL EXT run 1/2:
+run/fail/pass = 000, want 001` and `= 110, want 010`.
+
+Build with the three LEDs (`sim/gowin/build.sh`, 2026-12-23): exit 0, routed
+Fmax 36.54 MHz against the 27 MHz clock (nextpnr timing model, seed 1),
+7 of 124 IOBs, LUT4 60 %; `proofchip.fs` sha256 `2da6b9f0ab97c0f1...`. The
+`proofchip_core` module in the synthesised netlist is byte-identical to the
+one in the build before the LEDs were added (same sha256 of its Verilog text),
+so the core proof (P1) is not affected by this change.
+
 Not checked: anything on the real board, the on-board LED polarity, the LED
 colours' real forward voltages, whether the camera DVP lines have pull-ups or
 series resistors, the header positions against the physical silkscreen (they
