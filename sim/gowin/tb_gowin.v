@@ -318,6 +318,20 @@ module tb_gowin;
         end
     endtask
 
+    // +text_only: for a long LED unit (the shipped UNIT_LOG2 = 22) only the start
+    // of the lamp test fits in the run: the LED must be lit with no edge until the
+    // text is complete. The full pattern of that netlist is checked by Verilator.
+    reg text_only = 0;
+    task check_lamp_lit;
+        input integer number;
+        if (n_edges != 0 || lit !== 1'b1 || cycle > r0 + 4 * T) begin
+            errors = errors + 1;
+            $display("FAIL LED run %0d: not steady lit during the lamp test (%0d edges, lit=%b)",
+                     number, n_edges, lit);
+        end else
+            $display("LED run %0d: lit for the whole text (start of the lamp test)", number);
+    endtask
+
     initial begin
         if (!$value$plusargs("variant=%s", variant)) begin
             $display("GOWIN FAIL: +variant is required"); $finish;
@@ -328,6 +342,7 @@ module tb_gowin;
         if (!$value$plusargs("corrupt=%d", corrupt)) corrupt = -1;
         if (!$value$plusargs("frames=%d", frames)) frames = 2;
         if (!$value$plusargs("hold=%d", hold)) hold = 16;
+        text_only = $test$plusargs("text_only");
         T = 1 << unit;
         set_expected;
 
@@ -338,9 +353,10 @@ module tb_gowin;
         r0 = 257;
         fork
             check_text(1);
-            check_led(1);
+            if (!text_only) check_led(1);
         join
         check_no_extra(1);
+        if (text_only) check_lamp_lit(1);
 
         // Press KEY1, off the clock edge. The program must start again and
         // print the same text, although the RAM is not reloaded; the LED
@@ -355,9 +371,10 @@ module tb_gowin;
         r0 = cycle + 3;                           // 2-flip-flop synchroniser + rst
         fork
             check_text(2);
-            check_led(2);
+            if (!text_only) check_led(2);
         join
         check_no_extra(2);
+        if (text_only) check_lamp_lit(2);
 
         if (errors == 0 && !output_error) $display("GOWIN PASS");
         else $display("GOWIN FAIL");

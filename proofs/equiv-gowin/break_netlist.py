@@ -116,8 +116,10 @@ def main():
         # equivalent mutant: the first version of this script did that, and the
         # proof rightly did not reject it). ADDSUB -> SUB (1) makes the adding
         # half subtract, which is a real change.
-        spans = [s for s in cells(body, "ALU") if ".ALU_MODE(2)" in body[s[0]:s[1]]]
-        body = edit(body, pick(spans, 1, 0), lambda c: c.replace(".ALU_MODE(2)", ".ALU_MODE(1)"))
+        # The mode is written ALU_MODE(2) or ALU_MODE(32'd2) depending on the source.
+        mode2 = r"\.ALU_MODE\((?:32'd)?2\)"
+        spans = [s for s in cells(body, "ALU") if re.search(mode2, body[s[0]:s[1]])]
+        body = edit(body, pick(spans, 1, 0), lambda c: re.sub(mode2, ".ALU_MODE(1)", c))
     elif kind == "dffre_to_dffe":
         def f(c):
             c = re.sub(r"^  DFFRE\b", "  DFFE", c)

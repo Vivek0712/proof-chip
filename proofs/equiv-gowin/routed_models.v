@@ -30,37 +30,25 @@
 
 `default_nettype none
 
-module ALU (SUM, COUT, I0, I1, I2, I3, CIN);
+// The routed netlist is first passed through cut_netlist.py (--prep for the
+// simulation), which renames each routed ALU to ALU_ROUTED and replaces its
+// ALU_MODE / RAW_ALU_LUT by LUT, the 16-bit table gowin_pack would program
+// (RAW_ALU_LUT if present, else apicula's ALU_MODE table). A first version took
+// the two parameters here; Yosys then ignored RAW_ALU_LUT, which P2 caught as a
+// counterexample on every counter.
+module ALU_ROUTED (SUM, COUT, I0, I1, I2, I3, CIN);
     input  wire I0, I1, I2, I3, CIN;
     output wire SUM, COUT;
-    parameter ALU_MODE    = 0;
-    parameter RAW_ALU_LUT = -1;          // -1: not given
-    parameter CIN_NETTYPE = "";
-
-    function [15:0] mode_lut;
-        input [8*8-1:0] mode;            // a number or a string
-        begin
-            case (mode)
-                0, "0":       mode_lut = 16'b0110000001101010;   // ADD
-                1, "1":       mode_lut = 16'b1001000010011010;   // SUB
-                2, "2":       mode_lut = 16'b0110000010011010;   // ADDSUB
-                3, "3":       mode_lut = 16'b1001000010011111;   // NE
-                4, "4":       mode_lut = 16'b1001000010011010;   // GE
-                6, "6":       mode_lut = 16'b1010000010100000;   // CUP
-                7, "7":       mode_lut = 16'b0101000001011111;   // CDN
-                8, "8":       mode_lut = 16'b1010111101011010;   // CUPCDN
-                9, "9":       mode_lut = 16'b0111100010001000;   // MULT
-                "C2L":        mode_lut = 16'b0000000000000000;   // carry to logic
-                "ONE2C":      mode_lut = 16'b0000000000001111;   // 1 to carry
-                default:      mode_lut = 16'bx;
-            endcase
-        end
-    endfunction
-
-    localparam [15:0] LUT = (RAW_ALU_LUT == -1) ? mode_lut(ALU_MODE) : RAW_ALU_LUT[15:0];
-
-    wire s = LUT[{I3, I2, I1, I0}];
-    wire c = LUT[{2'b00, I1, I0}];
+    parameter LUT = 0;
+    // Written as a mux tree on the table bits (as Yosys's own LUT4 model is), not
+    // as a variable index into the parameter.
+    wire [15:0] t = LUT;
+    wire [7:0]  t3 = I3 ? t[15:8] : t[7:0];
+    wire [3:0]  t2 = I2 ? t3[7:4] : t3[3:0];
+    wire [1:0]  t1 = I1 ? t2[3:2] : t2[1:0];
+    wire        s  = I0 ? t1[1] : t1[0];
+    wire [1:0]  c1 = I1 ? t[3:2] : t[1:0];
+    wire        c  = I0 ? c1[1] : c1[0];
     assign SUM  = s ^ CIN;
     assign COUT = s ? CIN : c;
 endmodule
