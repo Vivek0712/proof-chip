@@ -1,0 +1,241 @@
+-- The words of `gen` compute the expression: the contract of `compile`, about the AnTT function.
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.crate.proofs.Machine use
+    decode-addi, decode-enc_r, decode-lui, decode-lw, fetch, loaded-back, loaded-first, loaded-front,
+    loaded-rest, reg-other, reg-same, run-add
+from Rattle.rvc.specs.Compile use Computes, Loaded, apply, enc_i, eval, gen, gen_op, inputs, need
+from Rattle.rvc.specs.RV32I use
+    ADD, ADDI, ALU, AND, Insn, LUI, LW, OR, Op, SLL, SRA, SRL, SUB, State, XOR, address, alu, and_then,
+    decode, exec, next, reg, run, sext12, sra, step, word, word_at, write
+from Rattle.rvc.types use Add, And, Bin, Const, Or, Sar, Shl, Shr, Sub, Var, Xor, expr-BinOp as BinOp, expr-Expr as Expr
+from native.Bits use two-pow-le-two-pow, two-pow-pos, bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Nat use div-lt_iff_lt-mul, le_refl, pow-add
+from native.Bool use eqb, ltb
+from native.List use length, length-append
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Values are words
+
+pub sra-lt : (x k : ℕ) → x < 2 ^ 32 → k < 32 → sra x k < 2 ^ 32
+sra-lt x k hx hk =
+    let sum : 32 - k + k ≡ 32 = omega in
+    let whole : 2 ^ (32 - k) * 2 ^ k ≡ 2 ^ 32 = sym (pow-add 2 (32 - k) k) ∙ ap (λ i. 2 ^ i) sum in
+    let below : x < 2 ^ (32 - k) * 2 ^ k = subst (λ n. x < n) (sym whole) hx in
+    let small : x / 2 ^ k < 2 ^ (32 - k) = (div-lt_iff_lt-mul (two-pow-pos k)).1 below in
+    let fill : 2 ^ (32 - k) ≤ 2 ^ 32 = two-pow-le-two-pow (32 - k) 32 omega in
+    grind only (small, hx, fill)
+
+pub apply-lt : (op : BinOp) (x y : ℕ) → x < 2 ^ 32 → y < 2 ^ 32 → apply op x y < 2 ^ 32
+apply-lt Add x y hx hy = omega
+apply-lt Sub x y hx hy = omega
+apply-lt And x y hx hy = omega (bit_and-le_left x y)
+apply-lt Or x y hx hy = bit_or-lt-two-pow 32 x y hx hy
+apply-lt Xor x y hx hy = bit_xor-lt-two-pow 32 x y hx hy
+apply-lt Shl x y hx hy = grind
+apply-lt Shr x y hx hy = grind
+apply-lt Sar x y hx hy = sra-lt x (y % 32) hx omega
+
+pub eval-lt : (e : Expr) (input : ℕ → ℕ) → ((i : ℕ) → input i < 2 ^ 32) → eval e input < 2 ^ 32
+eval-lt (Const n) input h = omega
+eval-lt (Var i) input h = h (i % 256)
+eval-lt (Bin op l r) input h = apply-lt op (eval l input) (eval r input) (eval-lt l input h) (eval-lt r input h)
+
+-- A run of `n` instructions from instruction `b` that keeps memory and the registers below `k`
+
+pub record Goes (s : State) (b k n : ℕ) : Type 0 where
+  pub end : State
+  pub runs : run n s ≡ Some end
+  pub keeps : (j : ℕ) → j < k → reg end j ≡ reg s j
+  pub pc : end.pc ≡ word (4 * (b + n))
+  pub mem : end.mem ≡ s.mem
+
+resize : (s : State) (b k m n : ℕ) → m ≡ n → Goes s b k m → Goes s b k n
+resize s b k m n same x = record {
+  end = x.end;
+  runs = ap (λ i. run i s) (sym same) ∙ x.runs;
+  keeps = x.keeps;
+  pc = x.pc ∙ ap (λ i. word (4 * (b + i))) same;
+  mem = x.mem;
+}
+
+join : (s : State) (b k k' m n : ℕ) (x : Goes s b k m) → Goes x.end (b + m) k' n → k ≤ k' → Goes s b k (m + n)
+join s b k k' m n x y h = record {
+  end = y.end;
+  runs = run-add m n s x.end x.runs ∙ y.runs;
+  keeps = λ j below. y.keeps j (omega (below, h)) ∙ x.keeps j below;
+  pc = y.pc ∙ ap (λ i. word (4 * i)) (omega);
+  mem = y.mem ∙ x.mem;
+}
+
+one : (s : State) (b k w v : ℕ) (i : Insn)
+    → s.pc ≡ word (4 * b)
+    → word_at s.mem (b % 2 ^ 30) ≡ w
+    → decode w ≡ Some i
+    → exec i s ≡ Some (write s k v)
+    → Goes s b k 1
+one s b k w v i at_b holds is does = record {
+  end = write s k v;
+  runs = ap (λ o. and_then o (run 0)) (fetch s b w i at_b holds is ∙ does);
+  keeps = λ j h. reg-other s k v j h;
+  pc = omega at_b;
+  mem = refl;
+}
+
+op_name : BinOp → Op
+op_name Add = ADD
+op_name Sub = SUB
+op_name And = AND
+op_name Or = OR
+op_name Xor = XOR
+op_name Shl = SLL
+op_name Shr = SRL
+op_name Sar = SRA
+
+decode-op : (op : BinOp) (d : ℕ) → d ≤ 20
+    → decode (gen_op op d) ≡ Some (ALU (op_name op) (10 + d) (10 + d) (11 + d))
+unfolding op_name
+decode-op Add d h = decode-enc_r 0 (11 + d) (10 + d) 0 (10 + d) ADD omega omega omega omega omega refl
+decode-op Sub d h = decode-enc_r 32 (11 + d) (10 + d) 0 (10 + d) SUB omega omega omega omega omega refl
+decode-op And d h = decode-enc_r 0 (11 + d) (10 + d) 7 (10 + d) AND omega omega omega omega omega refl
+decode-op Or d h = decode-enc_r 0 (11 + d) (10 + d) 6 (10 + d) OR omega omega omega omega omega refl
+decode-op Xor d h = decode-enc_r 0 (11 + d) (10 + d) 4 (10 + d) XOR omega omega omega omega omega refl
+decode-op Shl d h = decode-enc_r 0 (11 + d) (10 + d) 1 (10 + d) SLL omega omega omega omega omega refl
+decode-op Shr d h = decode-enc_r 0 (11 + d) (10 + d) 5 (10 + d) SRL omega omega omega omega omega refl
+decode-op Sar d h = decode-enc_r 32 (11 + d) (10 + d) 5 (10 + d) SRA omega omega omega omega omega refl
+
+alu-apply : (op : BinOp) (x y : ℕ) → alu (op_name op) x y ≡ apply op x y
+unfolding op_name
+alu-apply Add x y = refl
+alu-apply Sub x y = refl
+alu-apply And x y = refl
+alu-apply Or x y = refl
+alu-apply Xor x y = refl
+alu-apply Shl x y = refl
+alu-apply Shr x y = refl
+alu-apply Sar x y = refl
+
+-- LUI and ADDI build a constant
+
+lui-addi : (n : ℕ) → word (word ((n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12) + sext12 (n % 2 ^ 12)) ≡ word n
+lui-addi n = grind
+
+-- The code of `e` at level `d` leaves its value in register 10 + d.
+
+pub Ends : (e : Expr) (d : ℕ) (s : State) (b : ℕ) → Type 0
+Ends e d s b =
+    (g : Goes s b (10 + d) (length (gen e d))) × (reg g.end (10 + d) ≡ eval e (inputs s.mem))
+
+const-ends : (n d : ℕ) (s : State) (b : ℕ)
+    → d ≤ 21
+    → s.pc ≡ word (4 * b)
+    → Loaded s.mem b (gen (Const n) d)
+    → Ends (Const n) d s b
+unfolding Ends join one
+const-ends n d s b hd at_b code =
+    let hi : ℕ = (n + 2048) / 2 ^ 12 % 2 ^ 20 in
+    let lo : ℕ = n % 2 ^ 12 in
+    let w1 : ℕ = hi * 2 ^ 12 + (10 + d) * 2 ^ 7 + 0x37 in
+    let w2 : ℕ = enc_i lo (10 + d) 0 (10 + d) 0x13 in
+    let x : Goes s b (10 + d) 1 =
+      one s b (10 + d) w1 (hi * 2 ^ 12) (LUI (10 + d) hi) at_b
+        (loaded-first s.mem b w1 (w2 ∷ []) code) (decode-lui hi (10 + d) omega omega) refl in
+    let t : State = write s (10 + d) (hi * 2 ^ 12) in
+    let v : ℕ = word (reg t (10 + d) + sext12 lo) in
+    let next_b : suc b ≡ b + 1 = omega in
+    let holds : word_at s.mem ((b + 1) % 2 ^ 30) ≡ w2 =
+      ap (λ i. word_at s.mem (i % 2 ^ 30)) (sym next_b)
+        ∙ loaded-first s.mem (suc b) w2 [] (loaded-rest s.mem b w1 (w2 ∷ []) code) in
+    let y : Goes t (b + 1) (10 + d) 1 =
+      one t (b + 1) (10 + d) w2 v (ADDI (10 + d) (10 + d) lo) (omega at_b) holds
+        (decode-addi lo (10 + d) (10 + d) omega omega omega) refl in
+    let low : reg t (10 + d) ≡ word (hi * 2 ^ 12) = reg-same s (10 + d) (hi * 2 ^ 12) omega in
+    ( join s b (10 + d) (10 + d) 1 1 x y (le_refl (10 + d)),
+      reg-same t (10 + d) v omega ∙ ap (λ r. word (word (r + sext12 lo))) low ∙ twice (n) )
+  where
+    twice : (n : ℕ) → word (word (word ((n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12) + sext12 (n % 2 ^ 12))) ≡ word n
+    twice n = ap word (lui-addi n) ∙ omega
+
+var-ends : (i d : ℕ) (s : State) (b : ℕ)
+    → d ≤ 21
+    → s.pc ≡ word (4 * b)
+    → Loaded s.mem b (gen (Var i) d)
+    → Ends (Var i) d s b
+unfolding Ends one
+var-ends i d s b hd at_b code =
+    let imm : ℕ = 0x400 + 4 * (i % 256) in
+    let at_input : address s 0 imm ≡ imm = grind in
+    let aligned : imm % 4 ≡ 0 = omega in
+    let index : imm / 4 ≡ 0x100 + i % 256 = omega in
+    let v : ℕ = word_at s.mem (0x100 + i % 256) in
+    ( one s b (10 + d) (enc_i imm 0 2 (10 + d) 0x03) v (LW (10 + d) 0 imm) at_b
+        (loaded-first s.mem b (enc_i imm 0 2 (10 + d) 0x03) [] code)
+        (decode-lw imm 0 (10 + d) omega omega omega) (rw (at_input, aligned, index) refl),
+      reg-same s (10 + d) v omega ∙ omega )
+
+bin-ends : (op : BinOp) (l r : Expr) (d : ℕ) (s : State) (b : ℕ)
+    → d + need (Bin op l r) ≤ 21
+    → s.pc ≡ word (4 * b)
+    → Loaded s.mem b (gen (Bin op l r) d)
+    → (Loaded s.mem b (gen l d) → Ends l d s b)
+    → ((t : State) (c : ℕ) → t.pc ≡ word (4 * c) → Loaded t.mem c (gen r (suc d)) → Ends r (suc d) t c)
+    → Ends (Bin op l r) d s b
+unfolding Ends join one resize
+bin-ends op l r d s b fits at_b code left right =
+    let xs : List ℕ = gen l d in
+    let ys : List ℕ = gen r (suc d) in
+    let w : ℕ = gen_op op d in
+    let m : ℕ = length xs in
+    let n : ℕ = length ys in
+    let both : Loaded s.mem b (xs ++ ys) = loaded-front s.mem b (xs ++ ys) [ w ] code in
+    let L : Ends l d s b = left (loaded-front s.mem b xs ys both) in
+    let t : State = L.0.end in
+    let R : Ends r (suc d) t (b + m) =
+      right t (b + m) L.0.pc
+        (subst (λ mem. Loaded mem (b + m) ys) (sym L.0.mem) (loaded-back s.mem b xs ys both)) in
+    let u : State = R.0.end in
+    let LR : Goes s b (10 + d) (m + n) = join s b (10 + d) (10 + suc d) m n L.0 R.0 omega in
+    let sizes : length (xs ++ ys) ≡ m + n = length-append xs ys in
+    let holds : word_at u.mem ((b + (m + n)) % 2 ^ 30) ≡ w =
+      ap (λ mem. word_at mem ((b + (m + n)) % 2 ^ 30)) LR.mem
+        ∙ ap (λ i. word_at s.mem ((b + i) % 2 ^ 30)) (sym sizes)
+        ∙ loaded-first s.mem (b + length (xs ++ ys)) w [] (loaded-back s.mem b (xs ++ ys) [ w ] code) in
+    let x : ℕ = eval l (inputs s.mem) in
+    let y : ℕ = eval r (inputs s.mem) in
+    let is_x : reg u (10 + d) ≡ x = R.0.keeps (10 + d) omega ∙ L.1 in
+    let level : 11 + d ≡ 10 + suc d = omega in
+    let is_y : reg u (11 + d) ≡ y =
+      ap (reg u) level ∙ R.1 ∙ ap (λ mem. eval r (inputs mem)) L.0.mem in
+    let v : ℕ = alu (op_name op) (reg u (10 + d)) (reg u (11 + d)) in
+    let O : Goes u (b + (m + n)) (10 + d) 1 =
+      one u (b + (m + n)) (10 + d) w v (ALU (op_name op) (10 + d) (10 + d) (11 + d)) LR.pc holds
+        (decode-op op d omega) refl in
+    let input : (i : ℕ) → inputs s.mem i < 2 ^ 32 = λ i. omega in
+    let small : apply op x y < 2 ^ 32 =
+      apply-lt op x y (eval-lt l (inputs s.mem) input) (eval-lt r (inputs s.mem) input) in
+    let is_v : v ≡ apply op x y =
+      ap (λ a. alu (op_name op) a (reg u (11 + d))) is_x ∙ ap (alu (op_name op) x) is_y ∙ alu-apply op x y in
+    let size : m + n + 1 ≡ length ((xs ++ ys) ++ [ w ]) =
+      sym (length-append (xs ++ ys) [ w ] ∙ ap (λ i. i + 1) sizes) in
+    let fits_word : word (apply op x y) ≡ apply op x y = omega only (small) in
+    ( resize s b (10 + d) (m + n + 1) (length ((xs ++ ys) ++ [ w ])) size
+        (join s b (10 + d) (10 + d) (m + n) 1 LR O (le_refl (10 + d))),
+      reg-same u (10 + d) v omega ∙ ap word is_v ∙ fits_word )
+
+pub gen-ends : (e : Expr) (d : ℕ) (s : State) (b : ℕ)
+    → d + need e ≤ 21
+    → s.pc ≡ word (4 * b)
+    → Loaded s.mem b (gen e d)
+    → Ends e d s b
+gen-ends (Const n) d s b fits at_b code = const-ends n d s b omega at_b code
+gen-ends (Var i) d s b fits at_b code = var-ends i d s b omega at_b code
+gen-ends (Bin op l r) d s b fits at_b code =
+    bin-ends op l r d s b fits at_b code (gen-ends l d s b omega at_b) (λ t c. gen-ends r (suc d) t c omega)
+
+pub computes : (e : Expr) → need e ≤ 21 → Computes (gen e 0) e
+unfolding Ends
+computes e fits s b at_b code =
+    let done : Ends e 0 s b = gen-ends e 0 s b (omega fits) at_b code in
+    ( done.0.end, done.0.runs, done.1, done.0.pc ∙ ap word omega, done.0.mem )

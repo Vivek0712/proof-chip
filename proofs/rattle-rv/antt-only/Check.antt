@@ -1,0 +1,62 @@
+-- Known words from the GNU assembler, a run of compiled code, and the arithmetic that the proof needs.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.specs.Compile use enc_r, gen
+from Rattle.rvc.types use Add, Bin, Const, Sar, Var
+from Rattle.rvc.specs.RV32I use
+    ADD, ADDI, ALU, LUI, LW, SRA, SW, State, and_then, decode, funct3, funct7, opcode, rd, reg, rs1, rs2, run,
+    sext12, word
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none as None, some as Some
+from std.Path use refl, ◌≡◌
+
+-- add a0,a1,a2; sra a0,a1,a2; lw a0,1024(zero); sw a0,-4(sp); lui a0,0x12345; addi a0,a0,-1
+add : decode 0x00c58533 ≡ Some (ALU ADD 10 11 12)
+add = refl
+sra : decode 0x40c5d533 ≡ Some (ALU SRA 10 11 12)
+sra = refl
+lw : decode 0x40002503 ≡ Some (LW 10 0 1024)
+lw = refl
+sw : decode 0xfea12e23 ≡ Some (SW 10 2 4092)
+sw = refl
+lui : decode 0x12345537 ≡ Some (LUI 10 0x12345)
+lui = refl
+addi : decode 0xfff50513 ≡ Some (ADDI 10 10 4095)
+addi = refl
+
+-- (0xfffff800 + in0) >>s 4 with in0 = 0x10, from byte address 0
+code : List ℕ
+code = gen (Bin Sar (Bin Add (Const 0xfffff800) (Var 0)) (Const 4)) 0
+
+start : State
+start = record { pc = 0; regs = λ _. 7; mem = λ i. cond (eqb i 0x100) 0x10 (get_or code i 0) }
+
+a0 : Option State → ℕ
+a0 None = 0
+a0 (Some t) = reg t 10
+
+runs : a0 (run (length code) start) ≡ 0xffffff81
+unfolding code start a0
+runs = refl
+
+-- LUI and ADDI build each constant.
+constant : (n : ℕ)
+    → word ((n + 2048) / 2 ^ 12 % 2 ^ 20 * 2 ^ 12 + sext12 (n % 2 ^ 12)) ≡ word n
+constant n = grind
+
+-- The fields of an encoded word
+field-rd : (f7 b a f3 d : ℕ) → f3 < 8 → d < 32 → rd (enc_r f7 b a f3 d) ≡ d
+field-rd f7 b a f3 d p q = omega
+field-rs2 : (f7 b a f3 d : ℕ) → b < 32 → a < 32 → f3 < 8 → d < 32 → rs2 (enc_r f7 b a f3 d) ≡ b
+field-rs2 f7 b a f3 d p q r s = omega
+field-funct7 : (f7 b a f3 d : ℕ) → f7 < 128 → b < 32 → a < 32 → f3 < 8 → d < 32
+    → funct7 (enc_r f7 b a f3 d) ≡ f7
+field-funct7 f7 b a f3 d p q r s t = omega
+
+-- The pc of instruction b, and the word that it is fetched from
+fetch-index : (b : ℕ) → word (4 * b) / 4 ≡ b % 2 ^ 30
+fetch-index b = omega
+next-pc : (b : ℕ) → word (word (4 * b) + 4) ≡ word (4 * suc b)
+next-pc b = omega

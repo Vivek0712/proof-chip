@@ -1,0 +1,99 @@
+//! Reads vectors from standard input: 4 inputs and 4 claimed outputs, as hexadecimal words.
+//! For each one, prints `A S R0 R1 R2 R3`, as rv/tb_vectors.sv does:
+//! A is `is_ascending(claim)`, S is `is_same(input, claim)`, and R0..R3 is `sort4(input)`.
+//! Exit status: 0 success, 1 syntax error, 2 I/O error. This crate is proved safe, and has no contracts.
+
+#![dialect(Rust)]
+
+use sort4::{is_ascending, is_same, sort4};
+use std::io::{self, Errno};
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+
+fn main() -> u8 {
+    let Ok(text) = read_input() else {
+        return 2;
+    };
+    let mut out: Vec<u8> = Vec::new();
+    let mut words = [0u32; 8];
+    let mut count = 0;
+    let mut word = 0u32;
+    let mut digits = 0;
+    for &byte in &text {
+        if byte == b' ' || byte == b'\n' {
+            if digits != 8 || count == 8 {
+                return 1;
+            }
+            words[count] = word;
+            count += 1;
+            word = 0;
+            digits = 0;
+            if byte == b'\n' {
+                if count != 8 {
+                    return 1;
+                }
+                write_line(&mut out, words);
+                count = 0;
+            }
+        } else {
+            let Some(digit) = hex_digit(byte) else {
+                return 1;
+            };
+            word = word << 4 | digit;
+            digits += 1;
+        }
+    }
+    if count != 0 || digits != 0 {
+        return 1;
+    }
+    match write_all(&out) {
+        Ok(()) => 0,
+        Err(_) => 2,
+    }
+}
+
+fn hex_digit(byte: u8) -> Option<u32> {
+    match byte {
+        b'0'..=b'9' => Some((byte - b'0') as u32),
+        b'a'..=b'f' => Some((byte - b'a') as u32 + 10),
+        _ => None,
+    }
+}
+
+fn write_line(out: &mut Vec<u8>, words: [u32; 8]) {
+    let [a, b, c, d, w, x, y, z] = words;
+    let input = [a, b, c, d];
+    let claim = [w, x, y, z];
+    out.push(if is_ascending(claim) { b'1' } else { b'0' });
+    out.push(b' ');
+    out.push(if is_same(input, claim) { b'1' } else { b'0' });
+    for &word in &sort4(input) {
+        out.push(b' ');
+        for i in 0..8 {
+            out.push(b"0123456789abcdef"[(word >> (28 - 4 * i) & 15) as usize]);
+        }
+    }
+    out.push(b'\n');
+}
+
+fn read_input() -> Result<Vec<u8>, Errno> {
+    let mut text = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let count = io::read(INPUT, &mut buffer)?;
+        if count == 0 {
+            return Ok(text);
+        }
+        text.extend_from_slice(&buffer[..count]);
+    }
+}
+
+/// A write may take only some of the bytes.
+fn write_all(mut bytes: &[u8]) -> Result<(), Errno> {
+    while bytes.len() > 0 {
+        let written = io::write(OUTPUT, bytes)?;
+        bytes = &bytes[written..];
+    }
+    Ok(())
+}

@@ -1,0 +1,24 @@
+-- Stands in for the module `Rattle.rvc.types`, which Rattle generates from src/.
+from Prim.Native.Nat use ℕ
+from std.List use List
+
+pub data expr-BinOp : Type 0 where
+  Add : expr-BinOp
+  Sub : expr-BinOp
+  And : expr-BinOp
+  Or : expr-BinOp
+  Xor : expr-BinOp
+  Shl : expr-BinOp
+  Shr : expr-BinOp
+  Sar : expr-BinOp
+
+pub data expr-Expr : Type 0 where
+  Const : ℕ → expr-Expr
+  Var : ℕ → expr-Expr
+  Bin : expr-BinOp → expr-Expr → expr-Expr → expr-Expr
+
+-- From src/machine.rt
+pub record machine-Machine : Type 0 where
+  pub pc : ℕ
+  pub regs : List ℕ
+  pub mem : List ℕ
