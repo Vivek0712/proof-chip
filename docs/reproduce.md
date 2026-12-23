@@ -10,7 +10,7 @@ result. What the checks do and do not cover is in [fpga.md](fpga.md) section 12
 (M2), [gowin.md](gowin.md) sections 7 and 12 (M5), and [proofs.md](proofs.md)
 (riscv-formal).
 
-## 1. Quick start (Docker, about RESULT_DOCKER_TOTAL)
+## 1. Quick start (Docker)
 
 You need git, Docker (with BuildKit, the default since Docker 23) and about 6 GB
 of disk. Linux or macOS on x86-64 or arm64.
@@ -18,7 +18,7 @@ of disk. Linux or macOS on x86-64 or arm64.
 ```sh
 git clone https://github.com/Vivek0712/proof-chip.git
 cd proof-chip
-docker build -t proofchip-repro proofs/repro            # about RESULT_IMAGE_TIME, 1.1 GB download
+docker build -t proofchip-repro proofs/repro            # downloads 1.1 GB from github.com
 docker run --rm -v "$PWD:/src:ro" proofchip-repro all   # the full run
 ```
 
@@ -39,9 +39,12 @@ docker cp repro:/home/repro/proof-chip/sim/build/gowin ./repro-gowin
 docker rm repro
 ```
 
-`m2` or `m5` instead of `all` runs only that half, and skips riscv-formal.
-`--no-repeat` skips the second build that checks that the bitstreams are
-reproducible (it saves about a third of the build time).
+`m2` or `m5` instead of `all` runs only that half; `rvf` runs only the 44
+riscv-formal checks. `all` is exactly `m2`, then `m5`, then `rvf`, so on a machine
+with many cores the three can be run at the same time, in three containers, to
+save time. `--no-repeat` skips the second build that checks that the bitstreams
+are reproducible. It is for quick trials only: a run with it does not check the
+reproducibility claim.
 
 ## 2. What is pinned
 
@@ -112,7 +115,52 @@ the same environment are identical (`m2-repeat`, `m5-repeat`).
 
 ## 5. Expected output
 
-RESULT_EXPECTED
+These are the outputs of the runs made for M5 on 2026-12-23, each from a fresh
+`git clone`, on one Mac (Apple silicon, 14 cores). The Mac was shared with
+several other jobs at the time (load average 40 to 140), so the times are 3 to 8
+times longer than on an idle machine. The full logs are not committed.
+
+### 5.1 Native, macOS (Homebrew tools listed in section 3)
+
+`reproduce.sh all` from a fresh clone at `8e61d33`. That commit did not yet have
+the M5 proof and simulation scripts, so those two lines are FAIL "not in this
+checkout" here; that is the intended behaviour for a missing step. The M5 lines
+from a later commit are in RESULT_NATIVE_M5_REF.
+
+```
+item           result    sec  detail
+tools          PASS       0  all 15 tools and a RISC-V gcc found
+m2-build       PASS     169  6 bitstreams; constraint 12 MHz, fib Fmax 16.48 MHz (nextpnr), 16.34 MHz (icetime)
+m2-gatesim     PASS     531  21 of 21 runs PASS (rtl, synth, routed x fib sort primes bus trap done + 1 negative)
+m2-equiv       PASS    2277  prove PASS, cover     PASS, 11 of 11 broken netlists rejected
+m2-repeat      PASS     238  second build gives the same 7 bitstream hashes
+m5-build       PASS     204  3 .fs (proofchip + 2 simulation variants); constraint 27 MHz, proofchip Fmax 37.39 MHz
+m5-gatesim     FAIL       0  not in this checkout: sim/gowin/run-gatesim.sh
+m5-equiv       FAIL       0  not in this checkout: proofs/equiv-gowin/run.sh
+m5-repeat      PASS     230  second build gives the same 3 bitstream hashes
+rvformal       PASS     180  proofs: 44/44 PASS
+
+BITSTREAMS (sha256)
+2228be440edde51fa447e6cf110a62f748f13c93ef117a4cfd41a6f6b7ccfa6c  build/fpga/bus.bin
+5a40d3618cba42feff4295a89211caff2f2c83617e5c3bdb9f07c5575185d12f  build/fpga/done.bin
+68b6ac33e3c4562a3b739309f10fe606e153addb37eb9c815961cdbe2cb5af9f  build/fpga/fib.bin
+0ac978c991fa019173a54a4494b8301579c964d865e03ce25938ef6971a649e6  build/fpga/primes.bin
+68b6ac33e3c4562a3b739309f10fe606e153addb37eb9c815961cdbe2cb5af9f  build/fpga/proofchip.bin
+e2420eadd1393cd226795c5bf3c2e6b814d61cc0fa9af9026fd55b40a3c090e4  build/fpga/sort.bin
+766d62a2d0c7bffff506d8bbd9093fc018bd5b4fa217dae90ffdc82b5d1eba39  build/fpga/trap.bin
+0b1428e95b5ab759b5cb1c39197a6b65334f1655a5826c8e169b0e517c5b15bf  sim/build/gowin/proofchip.fs
+21c54c93efce3b0f5ca816094dd054b12075199fdd1fd93c24ea3dd4fc3901d4  sim/build/gowin/suite_break2.fs
+9f33cd39c5b1e142d12d985ed8a439ad8d9128d57aec0cbe02af37942e2099e2  sim/build/gowin/suite_trap.fs
+```
+
+(The extra spaces after `cover` were a cosmetic bug in the detail text, since
+fixed.) `proofchip.bin` is a copy of `fib.bin`, so the two hashes are equal.
+
+RESULT_NATIVE_M5
+
+### 5.2 Container (`proofchip-repro`, linux/arm64)
+
+RESULT_DOCKER
 
 ## 6. What a PASS does not show
 
