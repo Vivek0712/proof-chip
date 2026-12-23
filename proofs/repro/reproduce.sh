@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
         m2|m5|rvf|all) what=$1; shift ;;
         --no-repeat) repeat=0; shift ;;
         --rvf-jobs)  rvf_jobs=${2:?}; shift 2 ;;
-        -h|--help)   sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help)   sed -n '2,17p' "$0"; exit 0 ;;
         *) echo "usage: $0 [m2|m5|rvf|all] [--no-repeat] [--rvf-jobs N]" >&2; exit 2 ;;
     esac
 done
