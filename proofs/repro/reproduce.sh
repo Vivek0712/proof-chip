@@ -155,7 +155,15 @@ if [ "$what" = m5 ] || [ "$what" = all ]; then
     verdict m5-gatesim "$(count "${sim_re}PASS" "$LOG/m5-gatesim.log") of $(count "$sim_re" "$LOG/m5-gatesim.log") runs PASS (rtl, synth, routed; PASS, FAIL-code and trap images; negatives)"
 
     step m5-equiv proofs/equiv-gowin/run.sh
-    verdict m5-equiv "$(count '^P[0-9s]+ +=> PASS' "$LOG/m5-equiv.log") of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); $(count '^P[0-9s]+ +broken.*FAIL' "$LOG/m5-equiv.log") of $(count '^P[0-9s]+ +broken' "$LOG/m5-equiv.log") broken-netlist lines show a rejection"
+    # One line per mutant: "P1  broken netlist NAME: ..." or "P2  broken routed netlist NAME: ...".
+    # A rejection is a counterexample or a state-element MISMATCH; a mutant proven
+    # equal to the RTL is counted apart. Detail only: the verdict is run.sh's exit status.
+    mut='^P[0-9s]+ +broken (routed )?netlist [a-z0-9_]+: '
+    # One line per mutant: "P1  broken netlist NAME: ..." or "P2  broken routed netlist NAME: ...".
+    # A rejection is a counterexample or a state-element MISMATCH; a mutant proven
+    # equal to the RTL is counted apart. Detail only: the verdict is run.sh's exit status.
+    mut='^P[0-9s]+ +broken (routed )?netlist [a-z0-9_]+: '
+    verdict m5-equiv "$(count '^P[0-9s]+ +=> PASS' "$LOG/m5-equiv.log") of 3 items PASS (P1 placed core, P1s standalone core, P2 routed = synth); $(count "${mut}FAIL (counterexample|\\(counterexample|\\(state elements do not correspond: MISMATCH)" "$LOG/m5-equiv.log") of $(count "$mut" "$LOG/m5-equiv.log") mutants rejected, $(count "${mut}EQUIVALENT mutant" "$LOG/m5-equiv.log") proven equivalent"
 
     if [ "$repeat" = 1 ]; then
         step m5-repeat sim/gowin/build.sh
