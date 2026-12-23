@@ -358,12 +358,12 @@ What these simulations do not cover: timing (none of these simulations has delay
 Commit `b815952` added `LED_PASS`, `LED_FAIL` and `LED_RUN` to the top, the CST and `tb_gowin.v`, so the results in 11.1, 11.2 and 11.4 apply to the netlists built before it, with the hashes named there. On the new design, on the Mac, 2026-12-23, in a private clone (`sim/build/bench/clone`, the committed tree), with nothing changed but the build:
 
 - `sim/gowin/build.sh`: exit 0; routed Fmax 36.54 MHz at the 27 MHz constraint (seed 1); 7/124 IOB, LUT4 2749/4608; `proofchip.fs` sha256 `2da6b9f0ab97c0f120033ef89631be16cbe1c90291f700dbd1618fd4e23cac4b`; `proofchip.pnr.json` sha256 `2586c39c…`.
-- P1: not rerun. The `proofchip_core` module in `proofchip.synth.v` is byte-identical to the one in the earlier build (sha256 of the module text `23264794…` in both), so the core netlist P1 proves did not change.
+- P1: `proofs/equiv-gowin/equiv-core.sh --netlist sim/build/gowin/proofchip.json` (dcda5fe scripts) on the new build: 2-induction (unbounded) **PASS**, cover (7 targets) **PASS**; core netlist `core_given.v` sha256 `fe420b84…`. Its broken-netlist negatives were not rerun on this build. The `proofchip_core` module in `proofchip.synth.v` is also byte-identical to the one in the earlier build (sha256 of the module text `23264794…` in both).
 - P2: `proofs/equiv-gowin/routed-equiv.sh --negative` on the new build: routed = synthesised, whole board, **PASS**; 4/4 broken routed netlists rejected.
 - `sim/gowin/run-gatesim.sh` (66a31e9 version, 20 runs) with the new testbench, which also checks the three LED pins in every run: in reset and at the first character only yellow; after the text yellow off once, then only green (suite) or only red (break2, trap), each rising once, never both, again after the KEY1 re-run. Results: **20/20 as expected, `GATESIM PASS`**: the 16 positive runs PASS at rtl, synth and routed level (including `iv-synth-suite-text`, `iv-synth-break2` and `iv-synth-trap`, 4-state), and the 4 negative runs are caught. Log: `sim/build/bench/gatesim.log`. The files used (top, CST, testbench, `run-gatesim.sh`, `build.sh`, `led_report.v`) were compared with the commit and are identical.
 - Negative checks of the new checks (RTL, by hand): a top whose green LED follows `fault` instead of `done`, and one whose yellow LED ignores `fault`, were both rejected (`FAIL EXT`).
 
-Not verified: anything on the board; `proofs/equiv-gowin/run.sh` in full on the new build (only P2 was rerun; P1 by the identical core netlist).
+Not verified: anything on the board; `proofs/equiv-gowin/run.sh` as one complete run on the new build (P1 positive + cover and P2 with its negatives were run separately; P1's negatives and P1s were not rerun).
 
 ## 12. Known limits
 
