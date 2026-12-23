@@ -64,9 +64,10 @@ several times faster:
 | `rvformal` | 180 s | 351 s |
 
 The long steps are the two equivalence proofs (with their broken-netlist runs)
-and the M5 gate-level simulation. To stay within an hour, run `m2`, `m5` and
-`rvf` at the same time (three terminals or three containers) on a machine with
-8 or more free cores.
+and the M5 gate-level simulation. To make it fit in about an hour, run `m2`, `m5`
+and `rvf` at the same time (three terminals or three containers) on a machine
+with 8 or more free cores. That figure is an estimate. No run on an idle machine
+was made, so it has not been measured.
 
 ## 2. What is pinned
 
@@ -75,7 +76,7 @@ and the M5 gate-level simulation. To stay within an hour, run `m2`, `m5` and
 | Input | Pin |
 |---|---|
 | Base image | Debian 12 with git, make, curl, perl and python3: `ghcr.io/astral-sh/uv:python3.12-bookworm@sha256:85d4cb1a...` (the official `python:3.12-bookworm` image plus the `uv` binary, which is not used). Any Debian 12 image with those tools can be used instead: `--build-arg BASE=python:3.12-bookworm@sha256:<digest>`. |
-| FPGA and proof tools | YosysHQ oss-cad-suite, dated build `2026-12-22`, from github.com, with its sha256 for linux-arm64 and linux-x64. It provides yosys, sby, bitwuzla, z3, iverilog, nextpnr-ice40, nextpnr-himbaechel (gowin), icestorm (icepack, icetime, icebox_vlog), apicula (`gowin_pack`) and openFPGALoader. |
+| FPGA and proof tools | YosysHQ oss-cad-suite, dated build `2026-12-22`, from github.com, with its sha256 for linux-arm64 and linux-x64. It provides yosys, sby, bitwuzla, z3, iverilog, verilator, nextpnr-ice40, nextpnr-himbaechel (gowin), icestorm (icepack, icetime, icebox_vlog), apicula (`gowin_pack`) and openFPGALoader. |
 | RISC-V compiler | xPack `riscv-none-elf-gcc` 15.2.0-1 from github.com, with its sha256. The image links it as `riscv64-unknown-elf-gcc`, the name the build scripts look for. |
 | riscv-formal | commit `c992aa61fdfe`, pinned inside `contracts/run-proofs.sh`, cloned from github.com at run time. |
 | Seeds | nextpnr seed 1 in both builds. No step uses randomness otherwise. |
@@ -91,8 +92,8 @@ digest. The image's own file `/opt/PINNED` lists the archives and checksums, and
 `reproduce.sh` runs the same way on a machine that has the tools on its PATH. On
 macOS with Homebrew, the project was checked with: yosys 0.72, sby 0.72, bitwuzla
 0.11.1, z3 5.5.0, icarus-verilog 13.0, nextpnr-ice40 and nextpnr-himbaechel 0.11.1,
-icestorm 1.2, apicula 0.36, riscv64-elf-gcc 16.2.0 (binutils 2.47), git, make and
-python3. Then, from a fresh clone:
+icestorm 1.2, apicula 0.36, verilator 5.054 (for the M5 simulations),
+riscv64-elf-gcc 16.2.0 (binutils 2.47), git, make and python3. Then, from a fresh clone:
 
 ```sh
 git clone https://github.com/Vivek0712/proof-chip.git && cd proof-chip
@@ -119,7 +120,7 @@ this checkout"), never skipped.
 | `m2-repeat` | `sim/fpga/build.sh` again | The second build gives byte-identical bitstreams. |
 | `m5-build` | `sim/gowin/build.sh` | The Tang Nano 4K `.fs` bitstream was built (yosys `synth_gowin`, nextpnr-himbaechel with a fixed seed, `gowin_pack`) and routed Fmax meets the chosen clock. |
 | `m5-gatesim` | `sim/gowin/run-gatesim.sh` | fib, sort and primes give the M2 results on the RTL, the synthesised and the routed netlist of the board design, the LED behaves as specified at the pin, and the negative tests fail as intended. |
-| `m5-equiv` | `proofs/equiv-gowin/run.sh` | The Gowin netlist of the core is proved equal to the RTL (unbounded), the cover check passes, at least ten broken netlists are rejected, and the post-route check passes as far as docs/gowin.md section 11.2 says. |
+| `m5-equiv` | `proofs/equiv-gowin/run.sh` | Three items, each PASS. P1: `proofchip_core` in the Gowin synthesis netlist that nextpnr places is proved equal to the RTL for all time (2-induction), the cover check passes, and at least ten broken netlists are rejected. P1s: the same for a standalone `synth_gowin` of the core. P2: the routed netlist written back by nextpnr is proved equal to the synthesis netlist, and its broken copies are rejected. Exactly what is proved, and which cell models are trusted, is in [gowin.md](gowin.md) section 11.2. |
 | `m5-repeat` | `sim/gowin/build.sh` again | The second build gives a byte-identical `.fs`. |
 | `rvformal` | `contracts/run-proofs.sh 8 bitwuzla` | All 44 riscv-formal checks of the core against the RV32I specification pass (`proofs: 44/44 PASS`). |
 
@@ -131,7 +132,7 @@ Below the table, `BITSTREAMS` lists the sha256 of each `build/fpga/*.bin`
 Only with the same tools. A bitstream depends on the exact versions of yosys,
 nextpnr, the packer and the compiler that built the firmware in it. The Docker
 image built from the Dockerfile on the same CPU architecture should give the
-hashes in section 5; a native build with other tool versions will give different
+hashes in section 5 (only linux/arm64 was tried); a native build with other tool versions will give different
 ones, and that is expected. What `reproduce.sh` does require is that two builds in
 the same environment are identical (`m2-repeat`, `m5-repeat`).
 

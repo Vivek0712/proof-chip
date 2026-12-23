@@ -17,7 +17,7 @@ FROM ${BASE}
 
 # YosysHQ oss-cad-suite, dated build 2026-12-22: yosys, sby, nextpnr-ice40,
 # nextpnr-himbaechel (gowin), icestorm (icepack, icetime, icebox_vlog), apicula
-# (gowin_pack), iverilog, bitwuzla, z3, openFPGALoader, and its own python3.
+# (gowin_pack), iverilog, verilator, bitwuzla, z3 and openFPGALoader.
 ARG OSS_CAD_DATE=2026-12-22
 ARG OSS_CAD_SHA256_ARM64=95a1f1d69f1fff3b9994a8c39914280d783448c21d50af893f64e927d886b50b
 ARG OSS_CAD_SHA256_X64=6a023ae68253755925c649da558f60a2ec11c975f95d70f2430b51f2aae6cf07
