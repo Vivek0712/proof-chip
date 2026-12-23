@@ -52,8 +52,9 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
     printf 'oss-cad-suite %s (%s)\nxpack riscv-none-elf-gcc %s (%s)\n' \
         "$OSS_CAD_DATE" "$oss_sha" "$XPACK_GCC_VERSION" "$gcc_sha" > /opt/PINNED
 
-# oss-cad-suite comes first in PATH, so its tools (and its python3, which the
-# repo's python scripts then also use) win over anything in the base image.
+# oss-cad-suite comes first in PATH, so its tools win over anything in the base
+# image. Its tools run on its own bundled python; it puts no python3 in bin/, so
+# the repo's python scripts use the base image's python3 (3.12).
 ENV PATH=/opt/oss-cad-suite/bin:/opt/riscv-gcc/alias:$PATH \
     LC_ALL=C.UTF-8 \
     PROOFCHIP_REPO=https://github.com/Vivek0712/proof-chip.git

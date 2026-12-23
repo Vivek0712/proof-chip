@@ -126,7 +126,7 @@ if [ "$what" != m5 ]; then
 
     step m2-equiv proofs/equiv/run-equiv.sh --netlist build/fpga/fib.json --negative \
         --out sim/build/repro/equiv-m2
-    verdict m2-equiv "prove $(sed -n 's/^equivalence.*: //p' "$LOG/m2-equiv.log"), cover $(sed -n 's/^cover.*: //p' "$LOG/m2-equiv.log"), $(count '^broken netlist .*: FAIL \(FAIL expected\)' "$LOG/m2-equiv.log") of $(count '^broken netlist' "$LOG/m2-equiv.log") broken netlists rejected"
+    verdict m2-equiv "prove $(sed -n 's/^equivalence.*: *//p' "$LOG/m2-equiv.log"), cover $(sed -n 's/^cover.*: *//p' "$LOG/m2-equiv.log"), $(count '^broken netlist .*: FAIL \(FAIL expected\)' "$LOG/m2-equiv.log") of $(count '^broken netlist' "$LOG/m2-equiv.log") broken netlists rejected"
 
     if [ "$repeat" = 1 ]; then
         step m2-repeat sim/fpga/build.sh
