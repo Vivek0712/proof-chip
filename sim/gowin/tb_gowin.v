@@ -1,6 +1,7 @@
 // Runs the suite firmware on proofchip_tangnano4k, using only the board pins
-// (CLK, KEY1_N in; LED, UART_TX out), and checks the UART text and the LED
-// pattern of docs/gowin.md section 6. The same file tests the RTL, the
+// (CLK, KEY1_N in; LED, UART_TX, LED_PASS, LED_FAIL, LED_RUN out), and checks
+// the UART text, the LED pattern of docs/gowin.md section 6 and the three
+// external LEDs of docs/bench.md (steady, active high). The same file tests the RTL, the
 // synthesised netlist and the routed netlist. Use sim/gowin/run-gatesim.sh.
 //
 //   +variant=NAME   suite (all pass), break2 (sort reported as failed) or trap
@@ -27,14 +28,15 @@ module tb_gowin;
     localparam integer TOL         = 4;           // cycles of slack per edge
 
     reg  clk = 0, key1_n = 1;
-    wire led, tx;
+    wire led, tx, led_pass, led_fail, led_run;
 
 `ifdef RTL_IMAGE
     proofchip_tangnano4k #(.IMAGE(`RTL_IMAGE), .UNIT_LOG2(`RTL_UNIT)) dut (
 `else
     proofchip_tangnano4k dut (
 `endif
-        .CLK(clk), .KEY1_N(key1_n), .LED(led), .UART_TX(tx));
+        .CLK(clk), .KEY1_N(key1_n), .LED(led), .UART_TX(tx),
+        .LED_PASS(led_pass), .LED_FAIL(led_fail), .LED_RUN(led_run));
 
     always #(HALF_CLK_NS) clk = ~clk;
 
@@ -123,7 +125,7 @@ module tb_gowin;
     reg     output_error = 0;
 
     always @(negedge clk) if (armed) begin
-        if ((^{led, tx}) === 1'bx) begin
+        if ((^{led, tx, led_pass, led_fail, led_run}) === 1'bx) begin
             if (!output_error) $display("FAIL undefined output at %0t", $time);
             output_error = 1;
         end else if (lit !== lit_q) begin
@@ -136,6 +138,62 @@ module tb_gowin;
         end
         lit_q = lit;
     end
+
+    // ------------------------------------------------------------------
+    // External LEDs (docs/bench.md): yellow LED_RUN from reset until done or
+    // fault, then green LED_PASS (code 0) or red LED_FAIL (code 1..7 or fault),
+    // steady. Edges are counted per run; green and red are never on together.
+    // ------------------------------------------------------------------
+    integer ext_rise [0:2], ext_fall [0:2];       // 0 pass, 1 fail, 2 run
+    reg [2:0] ext_q;
+    reg       ext_both = 0, ext_seen_start = 0;
+    integer   b2, b3;
+    wire [2:0] ext = {led_run, led_fail, led_pass};
+
+    task ext_clear;
+        for (b3 = 0; b3 < 3; b3 = b3 + 1) begin ext_rise[b3] = 0; ext_fall[b3] = 0; end
+    endtask
+
+    always @(negedge clk) if (armed && (^ext) !== 1'bx) begin
+        for (b2 = 0; b2 < 3; b2 = b2 + 1)
+            if (ext[b2] !== ext_q[b2]) begin
+                if (ext[b2]) ext_rise[b2] = ext_rise[b2] + 1;
+                else         ext_fall[b2] = ext_fall[b2] + 1;
+            end
+        if (led_pass && led_fail && !ext_both) begin
+            ext_both = 1;
+            errors = errors + 1; $display("FAIL EXT: green and red both on at %0t", $time);
+        end
+        ext_q = ext;
+    end
+    // While the program runs (first start bit of the text): only yellow.
+    always @(negedge tx) if (armed && !ext_seen_start) begin
+        ext_seen_start = 1;
+        if (ext !== 3'b100) begin
+            errors = errors + 1;
+            $display("FAIL EXT: at the first character run/fail/pass = %b, want 100", ext);
+        end
+    end
+
+    // After the run: yellow off once, exactly one of green/red on once, no other edge.
+    task check_ext;
+        input integer number;
+        reg [2:0] want_ext;
+        begin
+            want_ext = (want_code == 0) ? 3'b001 : 3'b010;
+            if (ext !== want_ext ||
+                ext_fall[2] != 1 || ext_rise[2] != 0 ||
+                ext_rise[0] != want_ext[0] || ext_fall[0] != 0 ||
+                ext_rise[1] != want_ext[1] || ext_fall[1] != 0) begin
+                errors = errors + 1;
+                $display("FAIL EXT run %0d: run/fail/pass = %b, want %b; edges run -%0d +%0d, fail +%0d -%0d, pass +%0d -%0d",
+                         number, ext, want_ext, ext_fall[2], ext_rise[2], ext_rise[1], ext_fall[1],
+                         ext_rise[0], ext_fall[0]);
+            end else
+                $display("EXT run %0d: yellow during the run, then %0s steady",
+                         number, want_ext[0] ? "green (PASS)" : "red (FAIL)");
+        end
+    endtask
 
     // expect_edge(INDEX, CYCLE, VALUE): edge INDEX goes to VALUE at CYCLE +- TOL
     task expect_edge;
@@ -349,6 +407,11 @@ module tb_gowin;
         // Power-on: the reset lasts 256 cycles plus the registered reset.
         repeat (4) @(negedge clk);
         lit_q = lit;
+        ext_q = ext;
+        ext_clear;
+        if (ext !== 3'b100) begin
+            errors = errors + 1; $display("FAIL EXT in power-on reset: run/fail/pass = %b, want 100", ext);
+        end
         armed = 1;
         r0 = 257;
         fork
@@ -357,6 +420,7 @@ module tb_gowin;
         join
         check_no_extra(1);
         if (text_only) check_lamp_lit(1);
+        check_ext(1);
 
         // Press KEY1, off the clock edge. The program must start again and
         // print the same text, although the RAM is not reloaded; the LED
@@ -366,7 +430,11 @@ module tb_gowin;
         if (lit !== 1'b1 || tx !== 1'b1) begin
             errors = errors + 1; $display("FAIL outputs during reset: lit=%b tx=%b, want 1 1", lit, tx);
         end
+        if (ext !== 3'b100) begin
+            errors = errors + 1; $display("FAIL EXT during reset: run/fail/pass = %b, want 100", ext);
+        end
         len = 0; len_checked = 0; n_edges = 0;
+        ext_clear; ext_seen_start = 0;
         #(HALF_CLK_NS / 3) key1_n = 1;
         r0 = cycle + 3;                           // 2-flip-flop synchroniser + rst
         fork
@@ -375,6 +443,7 @@ module tb_gowin;
         join
         check_no_extra(2);
         if (text_only) check_lamp_lit(2);
+        check_ext(2);
 
         if (errors == 0 && !output_error) $display("GOWIN PASS");
         else $display("GOWIN FAIL");

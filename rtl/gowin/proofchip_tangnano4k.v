@@ -16,7 +16,12 @@ module proofchip_tangnano4k #(
     input  wire CLK,                     // 27 MHz, pin 45
     input  wire KEY1_N,                  // reset key, low when pressed, pin 14
     output wire LED,                     // result, pin 10
-    output wire UART_TX                  // 8N1 to an external adapter, pin 47
+    output wire UART_TX,                 // 8N1 to an external adapter, pin 47
+    // External LEDs on the header, active high, each through 330 ohm to GND
+    // (docs/bench.md). Steady levels, no blink code.
+    output reg  LED_PASS = 1'b0,         // green: done and code 0, pin 39
+    output reg  LED_FAIL = 1'b0,         // red: done and code 1..7, or fault, pin 40
+    output reg  LED_RUN  = 1'b1          // yellow: from reset until done or fault, pin 41
 );
     // Hold reset for 256 cycles after configuration, as on the iCEBreaker:
     // block RAM is not relied on straight away. These flip-flops rely on
@@ -64,6 +69,15 @@ module proofchip_tangnano4k #(
         .code  (leds[2:0]),
         .led   (LED)
     );
+
+    // External LEDs. done and fault are levels that stay set until reset and
+    // never both hold (proofchip_soc). The code is leds[2:0], as for the
+    // on-board LED. Registered, so the pins have no glitches.
+    always @(posedge CLK) begin
+        LED_RUN  <= rst || !(done || fault);
+        LED_PASS <= !rst && done && (leds[2:0] == 3'd0);
+        LED_FAIL <= !rst && (fault || (done && (leds[2:0] != 3'd0)));
+    end
 endmodule
 
 `default_nettype wire
