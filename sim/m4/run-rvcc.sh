@@ -3,9 +3,10 @@
 # proofchip_core and, over AXI, through the F2 wrapper. Exits 0 only if everything agrees
 # and the runs with one wrong expected value fail.
 #
-#   run-rvcc.sh                 use the committed images; the parts that need rvcc are skipped
-#   RVCC=PATH run-rvcc.sh       also run rvcc, and require the committed images from it
-#   RVCC=PATH run-rvcc.sh --regen   run rvcc, rewrite images/ with it, and stop: no simulation
+#   run-rvcc.sh                 simulate the committed images; fails if rvcc's sources have
+#                               changed since the images were written
+#   RVCC=PATH run-rvcc.sh       also run this rvcc, and require the committed images from it
+#   run-rvcc.sh --regen         build rvcc with bazel, run it, rewrite images/ and stop: no simulation
 # rvcc is an x86-64 Linux program. The Rattle box has an iverilog that is too old for
 # sim/f2/tb_cl.sv, so the full check is --regen there, then a run without RVCC on the Mac.
 set -euo pipefail
@@ -20,7 +21,16 @@ case "${1:-}" in
     --regen) regen=1 ;;
     *) echo "usage: run-rvcc.sh [--regen]" >&2; exit 2 ;;
 esac
-[ "$regen" = 0 ] || [ -n "${RVCC:-}" ] || { echo "error: --regen needs RVCC=PATH" >&2; exit 2; }
+# The sources that decide what rvcc writes. images/sources.cksum ties the images to them.
+sources() {
+    (cd proofs/rattle-rv && find .bazelversion MODULE.bazel BUILD.bazel src specs proofs rvcc -type f |
+        LC_ALL=C sort | xargs cksum)
+}
+if [ "$regen" = 1 ]; then
+    [ -z "${RVCC:-}" ] || { echo "error: --regen builds rvcc itself; do not set RVCC" >&2; exit 2; }
+    (cd proofs/rattle-rv && bazel build //rvcc)
+    RVCC=$PWD/proofs/rattle-rv/bazel-bin/rvcc/rvcc
+fi
 
 m4=sim/m4
 images=$m4/images
@@ -73,16 +83,24 @@ if [ -n "${RVCC:-}" ]; then
 
     if [ "$regen" = 1 ]; then
         mkdir -p "$images"
+        for f in "$out"/new/*.hex; do
+            cmp -s "$f" "$images/$(basename "$f")" || echo "changed: $(basename "$f")"
+        done
         rm -f "$images"/*.hex
         cp "$out"/new/*.hex "$images/"
         cp "$out/expected.txt" "$images/expected.txt"
-        echo "wrote $cases images to $images"
+        sources > "$images/sources.cksum"
+        echo "wrote $cases images to $images; those that differ from before are listed above"
+    else
+        for f in "$out"/new/*.hex; do cmp "$f" "$images/$(basename "$f")"; done
+        echo "committed images: $cases of $cases are the output of this rvcc"
     fi
-    for f in "$out"/new/*.hex; do cmp "$f" "$images/$(basename "$f")"; done
-    echo "committed images: $cases of $cases are the output of this rvcc"
 else
     echo "SKIPPED: rvcc is not run (no RVCC=PATH); using the committed images"
 fi
+sources | diff "$images/sources.cksum" - ||
+    { echo "error: rvcc's sources have changed since the images were written; run --regen on the box" >&2; exit 1; }
+echo "images: written from the rvcc sources of this checkout"
 cmp "$out/expected.txt" "$images/expected.txt"
 echo "expected.txt: $cases lines agree with eval.py"
 python3 "$m4/eval.py" images "$m4/exprs.txt" "$images"
