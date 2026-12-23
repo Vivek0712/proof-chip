@@ -5,12 +5,13 @@
 #
 #   run-rvcc.sh                 use the committed images; the parts that need rvcc are skipped
 #   RVCC=PATH run-rvcc.sh       also run rvcc, and require the committed images from it
-#   RVCC=PATH run-rvcc.sh --regen   first rewrite images/ with rvcc
-# rvcc is an x86-64 Linux program.
+#   RVCC=PATH run-rvcc.sh --regen   run rvcc, rewrite images/ with it, and stop: no simulation
+# rvcc is an x86-64 Linux program. The Rattle box has an iverilog that is too old for
+# sim/f2/tb_cl.sv, so the full check is --regen there, then a run without RVCC on the Mac.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-for t in iverilog vvp python3; do
+for t in iverilog vvp python3; do   # iverilog 13; 12 rejects tb_cl.sv
     command -v "$t" >/dev/null || { echo "error: $t not found" >&2; exit 1; }
 done
 regen=0
@@ -85,6 +86,10 @@ fi
 cmp "$out/expected.txt" "$images/expected.txt"
 echo "expected.txt: $cases lines agree with eval.py"
 python3 "$m4/eval.py" images "$m4/exprs.txt" "$images"
+if [ "$regen" = 1 ]; then
+    echo "run-rvcc --regen: images written and checked. NOTHING WAS SIMULATED: now run it without --regen"
+    exit 0
+fi
 
 # 2 and 3. The core alone, and the F2 wrapper over AXI. Both read the same lists.
 iverilog -g2005 -Wall -Wno-timescale -DRISCV_FORMAL -s tb_m4 -o "$out/tb_m4" $m4/tb_m4.v rtl/proofchip_core.v
