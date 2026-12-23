@@ -333,11 +333,14 @@ Results (`sim/build/gatesim-gowin/*.log`; final verdicts from `run-gatesim.sh --
 | iv-rtl-break2 / iv-rtl-trap | iverilog | rtl | 2^12 | full, 4-state | **PASS** / **PASS** |
 | iv-routed-suite-text | iverilog | routed | proofchip (2^22, shipped) | text x2, KEY1, LED lit for the whole text, no x | **PASS** |
 | iv-routed-break2 / iv-routed-trap | iverilog | routed | 2^12 | full, 4-state | **PASS** / **PASS** |
-| iv-synth-suite-text, iv-synth-break2, iv-synth-trap | iverilog | synth | | | IV_SYNTH |
+| iv-synth-suite-text | iverilog | synth | proofchip (2^22, shipped) | text x2, KEY1, LED lit for the whole text, no x | **PASS** |
+| iv-synth-break2 / iv-synth-trap | iverilog | synth | 2^12 | full, 4-state | **PASS** / **PASS** |
 | neg-rtl-char | iverilog | rtl | suite | expected character 7 made wrong: must fail at character 7 | **caught** |
 | neg-rtl-code | iverilog | rtl | suite_break2 | expect code 3 instead of 2: the LED check must fail | **caught** |
 | neg-routed-char | iverilog | routed | suite_trap | expected character 40 made wrong | **caught** |
 | neg-routed-code | iverilog | routed | suite_trap | expect code 2 instead of 4 | **caught** |
+
+`run-gatesim.sh --report-only` over these logs: 20 of 20 runs give their expected verdict, `GATESIM PASS`, exit 0 (`sim/build/gatesim-report.txt`). The gate-level iverilog runs took 75 to 90 minutes of wall time each, on a machine loaded by other runs. With those timings, every fib, sort and primes text check and every LED check holds at all three levels, for PASS, FAIL sort and fault, in 2-state, and in 4-state as described above.
 
 Note on the verdicts. The first version of the script counted any line containing "FAIL" as a failure, so it marked the two `break2` runs as FAIL. Their logs end in `GOWIN PASS`, and the only "FAIL" is the firmware's own `suite FAIL sort` text. The rule now counts only lines that start with `FAIL` or `GOWIN FAIL` (commit `a35c405`). The same logs were judged again with `--report-only`; no run was repeated for this. The four Verilator `break2`/`trap` runs were added during the final run (`--only`, compiled with the committed testbench `a35c405` through `TB=`, because the shared tree held bench's uncommitted testbench at that moment). The shipped netlist was simulated at gate level in 4-state only for the text and the lamp-test start (`iv-*-suite-text`). Its full LED pattern was checked in 2-state (Verilator).
 
