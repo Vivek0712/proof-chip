@@ -83,7 +83,9 @@ end. L1 is pin 15 (KEY2) and R1 is pin 14 (KEY1).
 | R17 | IOT26A, PIXDATA8 | 39, bank 1 (3.3 V) | `LED_PASS`, green |
 | R18 | IOT7A/B, MODE/LED | 10, bank 1 | the on-board LED; connect nothing |
 
-**UART_TX (pin 47) is on the header**, at R12, so it stays on pin 47. Ground is
+**UART_TX (pin 47) is on the header**, at R12, so it stays on pin 47. (Sipeed's
+pinout calls pin 47 `IOT11B FLASH_DO`, MSPI column `MI`; apicula's schematic
+symbol calls it `MSPI_DO`. Same pin, same function.) Ground is
 only on the left header (L3, L4); the image shows no GND on the right header.
 
 **Why pins 39, 40 and 41.** On this board no 3.3 V header pin is entirely
@@ -156,7 +158,26 @@ the pin. Never connect the adapter's TX to the board.
 ## 4. Breadboard wiring: three LEDs
 
 Put the board in the breadboard straddling the centre gap, so that each header
-pin has its own row of free holes. Then, for each LED:
+pin has its own row of free holes. **The camera ribbon must be unplugged**: pins
+39, 40 and 41 are camera lines, and a connected camera drives them.
+
+**First confirm the header positions on your board (nothing wired yet).** The
+positions in section 2 come only from Sipeed's pinout drawing; no one has
+checked them on a real board. The design itself can show them. Load it
+(`sim/gowin/board-run.sh`), then with the multimeter on DC volts, black probe in
+the L3 (GND) row, touch the red probe to the **breadboard row** of each pin (not
+the pin itself, so the probe cannot slip across two pins):
+
+| Row | Pin | After a PASS run | While you hold KEY1 |
+|---|---|---|---|
+| R12 | 47, `UART_TX` | about 3.3 V (UART idle is high) | about 3.3 V |
+| R15 | 41, `LED_RUN` (yellow) | about 0 V | about 3.3 V |
+| R16 | 40, `LED_FAIL` (red) | about 0 V | about 0 V |
+| R17 | 39, `LED_PASS` (green) | about 3.3 V | about 0 V |
+
+If any row reads differently, stop and do not wire that LED: the header
+position differs from the drawing (or the run did not pass; check the on-board
+LED). Please report what you measured. Then, for each LED:
 
 | LED | from header | through | to LED anode (long leg) | LED cathode (short leg, flat side of the rim) |
 |---|---|---|---|---|
@@ -315,7 +336,8 @@ so the core proof (P1) is not affected by this change.
 
 Not checked: anything on the real board, the on-board LED polarity, the LED
 colours' real forward voltages, whether the camera DVP lines have pull-ups or
-series resistors, the header positions against the physical silkscreen (they
-come from B1 only), and the `/dev/tty.*` to `/dev/cu.*` switch in
+series resistors, the header positions against the real board (they
+come from the B1 bitmap only; the independent review could not check them
+either; section 4 gives a multimeter check), and the `/dev/tty.*` to `/dev/cu.*` switch in
 `board-run.sh` (no such device here; the `--uart` path itself is tested with a
 pseudo-terminal by `sim/gowin/test-board-run.sh`).

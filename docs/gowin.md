@@ -363,7 +363,9 @@ Commit `b815952` added `LED_PASS`, `LED_FAIL` and `LED_RUN` to the top, the CST 
 - `sim/gowin/run-gatesim.sh` (66a31e9 version, 20 runs) with the new testbench, which also checks the three LED pins in every run: in reset and at the first character only yellow; after the text yellow off once, then only green (suite) or only red (break2, trap), each rising once, never both, again after the KEY1 re-run. Results: **20/20 as expected, `GATESIM PASS`**: the 16 positive runs PASS at rtl, synth and routed level (including `iv-synth-suite-text`, `iv-synth-break2` and `iv-synth-trap`, 4-state), and the 4 negative runs are caught. Log: `sim/build/bench/gatesim.log`. The files used (top, CST, testbench, `run-gatesim.sh`, `build.sh`, `led_report.v`) were compared with the commit and are identical.
 - Negative checks of the new checks (RTL, by hand): a top whose green LED follows `fault` instead of `done`, and one whose yellow LED ignores `fault`, were both rejected (`FAIL EXT`).
 
-Not verified: anything on the board; `proofs/equiv-gowin/run.sh` as one complete run on the new build (P1 positive + cover and P2 with its negatives were run separately; P1's negatives and P1s were not rerun).
+The complete `proofs/equiv-gowin/run.sh` on this build was then run end to end by the independent reviewer (docs/review-m5.md, at `08a3fa1`): `equiv-gowin: PASS` with P1 2-induction and cover PASS and 13/13 broken netlists rejected, P1s PASS with 12/13 rejected and `mux_swap` proven equivalent, P2 PASS (183 FF, 6 BSRAM, 943 pins) with 4/4 rejected; and `reproduce.sh m5` from a fresh clone, gatesim 20/20. **The current figures are those of this section and of the review: 36.54 MHz, 183 FF, 943 compared pins.** Sections 11.1, 11.2 and 11.4 quote the earlier netlists (37.39 MHz, 180 FF, 936 pins).
+
+Not verified: anything on the board, including the header positions of pins 39, 40, 41 and 47, which come only from the Sipeed pinout bitmap. docs/bench.md section 4 gives a multimeter check of those positions on the running design before anything is wired.
 
 ## 12. Known limits
 
