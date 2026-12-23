@@ -17,4 +17,4 @@ add() {   # add FILE: rename the crate's modules to this project's
 }
 add antt-only/Types.antt; add specs/RV32I.antt; add specs/Compile.antt; add antt-only/Check.antt
 for p in "$@"; do add "proofs/$p.antt"; done
-"$ANTT" check --no-cache "$T/src"
+"$ANTT" check ${FLAGS:---no-cache} "$T/src"

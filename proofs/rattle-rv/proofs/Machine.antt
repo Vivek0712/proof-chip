@@ -1,0 +1,136 @@
+-- Lemmas about the RV32I model alone: fetching, decoding, registers and runs.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.rvc.specs.Compile use Loaded, enc_i, enc_r
+from Rattle.rvc.specs.RV32I use
+    ADDI, ALU, Insn, LUI, LW, Op, State, alu_insn, and_then, decode, exec, exec_decoded, funct3, funct7,
+    op_of, opcode, rd, reg, rs1, rs2, run, step, word, word_at, write
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Lists
+
+pub at-front : (xs ys : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → get_elem? (xs ++ ys) i ≡ Some v
+at-front [] ys i v p = grind
+at-front (x ∷ xs) ys zero v p = p
+at-front (x ∷ xs) ys (suc i) v p = at-front xs ys i v p
+
+pub at-back : (xs ys : List ℕ) (i : ℕ) → get_elem? (xs ++ ys) (i + length xs) ≡ get_elem? ys i
+at-back [] ys i = ap (get_elem? ys) omega
+at-back (x ∷ xs) ys i =
+    let next : i + length (x ∷ xs) ≡ suc (i + length xs) = omega in
+    ap (get_elem? (x ∷ (xs ++ ys))) next ∙ at-back xs ys i
+
+pub loaded-front : (mem : ℕ → ℕ) (b : ℕ) (xs ys : List ℕ) → Loaded mem b (xs ++ ys) → Loaded mem b xs
+loaded-front mem b xs ys h i v p = h i v (at-front xs ys i v p)
+
+pub loaded-back : (mem : ℕ → ℕ) (b : ℕ) (xs ys : List ℕ)
+    → Loaded mem b (xs ++ ys)
+    → Loaded mem (b + length xs) ys
+loaded-back mem b xs ys h i v p =
+    let same : b + length xs + i ≡ b + (i + length xs) = omega in
+    ap (λ n. word_at mem (n % 2 ^ 30)) same ∙ h (i + length xs) v (at-back xs ys i ∙ p)
+
+pub loaded-first : (mem : ℕ → ℕ) (b x : ℕ) (xs : List ℕ)
+    → Loaded mem b (x ∷ xs)
+    → word_at mem (b % 2 ^ 30) ≡ x
+loaded-first mem b x xs h =
+    let same : b ≡ b + 0 = omega in ap (λ n. word_at mem (n % 2 ^ 30)) same ∙ h 0 x refl
+
+pub loaded-rest : (mem : ℕ → ℕ) (b x : ℕ) (xs : List ℕ) → Loaded mem b (x ∷ xs) → Loaded mem (suc b) xs
+loaded-rest mem b x xs h i v p =
+    let same : suc b + i ≡ b + suc i = omega in ap (λ n. word_at mem (n % 2 ^ 30)) same ∙ h (suc i) v p
+
+-- Runs
+
+pub run-add : (m n : ℕ) (s t : State) → run m s ≡ Some t → run (m + n) s ≡ run n t
+run-add zero n s t p =
+    let plain : zero + n ≡ n = omega in ap (λ k. run k s) plain ∙ ap (λ o. and_then o (run n)) p
+run-add (suc m) n s t p =
+    let next : suc m + n ≡ suc (m + n) = omega in
+    ap (λ k. run k s) next ∙ through (step s) (run m) (run (m + n)) (run n t) (λ u q. run-add m n u t q) p
+  where
+    through : (o : Option State) (f g : State → Option State) (z : Option State)
+        → ((u : State) → f u ≡ Some t → g u ≡ z)
+        → and_then o f ≡ Some t
+        → and_then o g ≡ z
+    through None f g z h q = absurd (grind only (q))
+    through (Some u) f g z h q = h u q
+
+-- Fetching
+
+pub fetch : (s : State) (b w : ℕ) (i : Insn)
+    → s.pc ≡ word (4 * b)
+    → word_at s.mem (b % 2 ^ 30) ≡ w
+    → decode w ≡ Some i
+    → step s ≡ exec i s
+fetch s b w i at_b holds is =
+    let aligned : s.pc % 4 ≡ 0 = omega at_b in
+    let index : s.pc / 4 ≡ b % 2 ^ 30 = omega at_b in
+    rw (aligned, index, holds, is) refl
+
+-- Decoding, from the fields of a word
+
+pub decode-r : (w f7 f3 b a d : ℕ) (op : Op)
+    → opcode w ≡ 0x33
+    → funct7 w ≡ f7
+    → funct3 w ≡ f3
+    → rd w ≡ d
+    → rs1 w ≡ a
+    → rs2 w ≡ b
+    → op_of f7 f3 ≡ Some op
+    → decode w ≡ Some (ALU op d a b)
+decode-r w f7 f3 b a d op p0 p1 p2 p3 p4 p5 p6 = rw (p0, p1, p2, p6, p3, p4, p5) refl
+
+pub decode-enc_r : (f7 b a f3 d : ℕ) (op : Op)
+    → f7 < 128
+    → b < 32
+    → a < 32
+    → f3 < 8
+    → d < 32
+    → op_of f7 f3 ≡ Some op
+    → decode (enc_r f7 b a f3 d) ≡ Some (ALU op d a b)
+decode-enc_r f7 b a f3 d op h7 hb ha h3 hd is =
+    decode-r (enc_r f7 b a f3 d) f7 f3 b a d op omega omega omega omega omega omega is
+
+pub decode-addi : (imm a d : ℕ)
+    → imm < 2 ^ 12
+    → a < 32
+    → d < 32
+    → decode (enc_i imm a 0 d 0x13) ≡ Some (ADDI d a imm)
+decode-addi imm a d hi ha hd = go (enc_i imm a 0 d 0x13) omega omega omega omega omega
+  where
+    go : (w : ℕ) → opcode w ≡ 0x13 → funct3 w ≡ 0 → rd w ≡ d → rs1 w ≡ a → w / 2 ^ 20 % 2 ^ 12 ≡ imm
+        → decode w ≡ Some (ADDI d a imm)
+    go w p0 p1 p2 p3 p4 = rw (p0, p1, p2, p3, p4) refl
+
+pub decode-lw : (imm a d : ℕ)
+    → imm < 2 ^ 12
+    → a < 32
+    → d < 32
+    → decode (enc_i imm a 2 d 0x03) ≡ Some (LW d a imm)
+decode-lw imm a d hi ha hd = go (enc_i imm a 2 d 0x03) omega omega omega omega omega
+  where
+    go : (w : ℕ) → opcode w ≡ 0x03 → funct3 w ≡ 2 → rd w ≡ d → rs1 w ≡ a → w / 2 ^ 20 % 2 ^ 12 ≡ imm
+        → decode w ≡ Some (LW d a imm)
+    go w p0 p1 p2 p3 p4 = rw (p0, p1, p2, p3, p4) refl
+
+pub decode-lui : (imm d : ℕ)
+    → imm < 2 ^ 20
+    → d < 32
+    → decode (imm * 2 ^ 12 + d * 2 ^ 7 + 0x37) ≡ Some (LUI d imm)
+decode-lui imm d hi hd = go (imm * 2 ^ 12 + d * 2 ^ 7 + 0x37) omega omega omega
+  where
+    go : (w : ℕ) → opcode w ≡ 0x37 → rd w ≡ d → w / 2 ^ 12 % 2 ^ 20 ≡ imm → decode w ≡ Some (LUI d imm)
+    go w p0 p1 p2 = rw (p0, p1, p2) refl
+
+-- Registers
+
+pub reg-same : (s : State) (r v : ℕ) → 0 < r → reg (write s r v) r ≡ word v
+reg-same s r v h = grind
+
+pub reg-other : (s : State) (r v j : ℕ) → j < r → reg (write s r v) j ≡ reg s j
+reg-other s r v j h = grind
