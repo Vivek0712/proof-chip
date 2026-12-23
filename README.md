@@ -18,6 +18,14 @@
 
 ---
 
+## Showcase submission
+
+This project was submitted to the Claude community showcase on 22 December 2026. The repository as submitted is
+tagged [`showcase-submission`](https://github.com/Vivek0712/proof-chip/tree/showcase-submission) (commit `b88c008`):
+the RV32I core, its 44 riscv-formal proofs and the README. Everything merged after that tag was added later: the
+iCE40 netlist equivalence proofs (M2), the AWS F2 build (M3), the Rattle-proven RV32I compiler (M4) and the
+Tang Nano 4K board work (M5).
+
 ## In short
 
 - **The chip.** `proofchip_core` is a small 32-bit RISC-V processor (RV32I base integer instruction set) in 320 lines of Verilog-2005. It runs C programs compiled with GCC.
