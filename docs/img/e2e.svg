@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="520" fill="#FAF9F5"/>
+  <text x="60" y="60" font-size="30" font-weight="700" fill="#141413">The end-to-end proof: source text in, gates out</text>
+  <text x="60" y="92" font-size="17" fill="#5E5D59">One SymbiYosys proof per program. No ISA model in between: the source's meaning is checked directly against the gates.</text>
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5E5D59"/>
+    </marker>
+  </defs>
+
+  <!-- source -->
+  <rect x="60" y="130" width="300" height="96" rx="12" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+  <text x="80" y="160" font-size="14" font-weight="700" fill="#D97757">SOURCE TEXT</text>
+  <text x="80" y="190" font-size="19" font-family="Menlo, Consolas, monospace" fill="#141413">x0 5 + 0x10 &gt;&gt;s</text>
+  <text x="80" y="212" font-size="13" fill="#5E5D59">the line rvcc compiled (sim/m4/exprs.txt)</text>
+
+  <!-- two paths -->
+  <g stroke="#5E5D59" stroke-width="2.5" fill="none" marker-end="url(#a)">
+    <path d="M360,165 L440,165"/>
+    <path d="M210,226 L210,300 L440,300 L440,348" />
+  </g>
+  <text x="372" y="154" font-size="13" fill="#5E5D59">gen.py</text>
+  <text x="236" y="292" font-size="13" fill="#5E5D59">rvcc (proved in Rattle)</text>
+
+  <!-- meaning -->
+  <rect x="444" y="130" width="330" height="96" rx="12" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+  <text x="464" y="160" font-size="14" font-weight="700" fill="#788C5D">ITS MEANING, IN VERILOG</text>
+  <text x="464" y="190" font-size="17" font-family="Menlo, Consolas, monospace" fill="#141413">want = (x0+5) &gt;&gt;&gt; 16</text>
+  <text x="464" y="212" font-size="13" fill="#5E5D59">shares no code with rvcc; sim-checked vs eval.py</text>
+
+  <!-- machine code + gates -->
+  <rect x="300" y="352" width="474" height="120" rx="12" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+  <text x="320" y="382" font-size="14" font-weight="700" fill="#788C5D">RVCC'S MACHINE CODE, UNCHANGED</text>
+  <text x="320" y="406" font-size="15" fill="#141413">running on</text>
+  <text x="320" y="432" font-size="17" font-weight="700" fill="#141413">the Gowin gate netlist of the core</text>
+  <text x="320" y="456" font-size="13" fill="#5E5D59">the one in the bitstream that ran on the board (also the RTL)</text>
+
+  <!-- arrows into proof -->
+  <g stroke="#5E5D59" stroke-width="2.5" fill="none" marker-end="url(#a)">
+    <path d="M774,178 L838,178 L838,240"/>
+    <path d="M774,412 L838,412 L838,372"/>
+  </g>
+
+  <!-- proof -->
+  <rect x="800" y="244" width="344" height="124" rx="14" fill="#141413"/>
+  <text x="822" y="276" font-size="14" font-weight="700" fill="#A9B98F">PROVED, FOR EVERY INPUT VALUE</text>
+  <text x="822" y="304" font-size="15" fill="#FAF9F5">RESULT = want, stored exactly once</text>
+  <text x="822" y="326" font-size="15" fill="#FAF9F5">halts on the EBREAK at the right address</text>
+  <text x="822" y="348" font-size="15" fill="#FAF9F5">exact instruction count; no stray store</text>
+
+  <text x="800" y="404" font-size="13" fill="#5E5D59">The code is straight-line, so the proof</text>
+  <text x="800" y="424" font-size="13" fill="#5E5D59">covers the complete run, not a window.</text>
+  <text x="800" y="452" font-size="13" fill="#5E5D59">Wrong spec, flipped code bit, planted core</text>
+  <text x="800" y="472" font-size="13" fill="#5E5D59">bug: each makes the proof fail.</text>
+</svg>

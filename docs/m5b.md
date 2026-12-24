@@ -10,7 +10,7 @@ The rvcc result held across two full runs plus a third pass, one batch at a time
 
 <img src="img/chain.svg" alt="The chain from a Rattle-proven compiler to an LED on a real FPGA: compiler proved, Rattle's RV32I model tested against the core, core proved against RV32I (bounded), Gowin netlist proved equal to the RTL, routed design tested, bitstream and silicon trusted, 82 of 82 programs observed correct on the board." width="100%">
 
-**What this does and does not claim.** Every link from a Rattle program to the FPGA is proved, tested or trusted, as the figure labels it, and the whole chain has now run on real hardware. It is **not** one end-to-end proof. The weakest links are the cross-check between Rattle's RV32I model and the core (tested, not proved), the routed design (simulated, not proved), and the bitstream tools and the chip, which are trusted. The board result is what a person saw on the LED, written down at the time.
+**What this does and does not claim.** Every link from a Rattle program to the FPGA is proved, tested or trusted, as the figure labels it, and the whole chain has now run on real hardware. It is **not** one end-to-end proof for every program. For 81 of the 82 programs that ran, there is now also one proof each, from the source text to the gate netlist: [e2e.md](e2e.md). The weakest links are the cross-check between Rattle's RV32I model and the core (tested, not proved), the routed design (simulated, not proved), and the bitstream tools and the chip, which are trusted. The board result is what a person saw on the LED, written down at the time.
 
 ## 1. What ran
 
