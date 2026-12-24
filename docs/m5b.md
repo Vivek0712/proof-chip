@@ -6,7 +6,7 @@ Status: **done on 24 December 2026.** On a Sipeed Tang Nano 4K, powered and load
 - All 82 programs written by `rvcc`, the Rattle-proven compiler of M4 ([m4.md](m4.md)), gave the value an independent evaluator expects.
 - A bitstream with one corrupted instruction was caught.
 
-The rvcc result held across two full runs plus a third pass, one batch at a time.
+The rvcc result was confirmed by eye for each batch on its own, and again in one full run. The corrupted bitstream was caught both times it was loaded.
 
 <img src="img/chain.svg" alt="The chain from a Rattle-proven compiler to an LED on a real FPGA: compiler proved, Rattle's RV32I model tested against the core, core proved against RV32I (bounded), Gowin netlist proved equal to the RTL, routed design tested, bitstream and silicon trusted, 82 of 82 programs observed correct on the board." width="100%">
 
@@ -27,7 +27,7 @@ The rvcc result held across two full runs plus a third pass, one batch at a time
 
 The photo is from the core self-test run. The lower red LED is the user LED (pin 10), steady on. The upper one is the power LED.
 
-Every load ended with `DONE` and `CRC check: Success`. The loader logs and the time of each load are in [`evidence/m5b/`](evidence/m5b/): `rvcc-20261224-034119` (run 1), `-034232` to `-034440` (each batch again, one at a time, each confirmed before the next load) and `-034601` (run 2, 15 s per bitstream). The core self-test is in `evidence/m5b/core-selftest/`.
+Every load ended with `DONE` and `CRC check: Success`. The loader logs and the time of each load are in [`evidence/m5b/`](evidence/m5b/): `rvcc-20261224-034119` (run 1: all five loaded 7 s apart; only the corrupted bitstream's blinking was observed and recorded), `-034232` to `-034440` (each batch again, one at a time, each confirmed before the next load) and `-034601` (run 2, 15 s per bitstream, every result observed). The core self-test is in `evidence/m5b/core-selftest/`.
 
 
 ## 2. How 82 programs fit on a small FPGA
@@ -86,6 +86,6 @@ sim/gowin/bench-run.sh             # the core's C self-test, with evidence saved
 ## 6. Limits
 
 - **Not one proof.** See the figure. The link between Rattle's RV32I model and the core is a test of 60,000 random programs with 0 mismatches. The core proof is bounded to 20 to 30 cycles and has three known gaps ([proofs.md](proofs.md)). The routed design is checked by simulation of the M5 build, and the rvcc builds by timing analysis and this board run. `gowin_pack`, openFPGALoader and the silicon are trusted.
-- **Observed by eye.** The rvcc results were read from the LED by the person at the bench and written down at once, with the load times. There is no video of the rvcc runs. The core self-test has a photo and a 9 s video, which are kept outside the repository.
+- **Observed by eye.** The rvcc results were read from the LED by the person at the bench and written down at once, with the load times. There is no video of the rvcc runs. The core self-test has a photo and a 9 s video. A cropped GIF of that video is in `img/board-run.gif`, and the original stays outside the repository.
 - **The 82 programs are M4's test set:** 42 chosen cases and 40 random expressions. They show the chain works on real hardware. They do not show that every program works.
 - **No UART text yet.** The byte-for-byte serial check waits for the external adapter.

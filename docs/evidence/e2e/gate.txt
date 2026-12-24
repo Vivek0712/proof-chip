@@ -1,4 +1,5 @@
 # e2e on the Gowin gate netlist of the core in sim/build/gowin-rvcc/b0.json (b0 sha256 56b9fb4c74a1b76a...)
+# One line per program, summarised from each program's SBY prove.out and cover.out (the DONE status and the prove's elapsed clock time); PROVED means both ended DONE (PASS).
 000.hex PROVED prove 24s retired=9
 001.hex PROVED prove 23s retired=9
 002.hex PROVED prove 23s retired=9

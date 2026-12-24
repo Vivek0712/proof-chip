@@ -59,8 +59,8 @@
     <text x="128" y="416" font-size="13" font-weight="700" fill="#D97757">M4</text>
     <text x="128" y="436" font-size="19" font-weight="700">Rattle meets RISC-V</text>
     <text x="80" y="472">rvcc: a compiler written in Rattle,</text>
-    <text x="80" y="494">proved to compute each expression</text>
-    <text x="80" y="522">82 programs correct on the core</text>
+    <text x="80" y="494">proved correct on Rattle's RISC-V model</text>
+    <text x="80" y="522">82 programs correct in simulation</text>
     <text x="80" y="550">60,000 random programs: Rattle's</text>
     <text x="80" y="572">RISC-V model = the core, 0 mismatches</text>
 
@@ -71,7 +71,7 @@
     <text x="500" y="436" font-size="19" font-weight="700">On a real FPGA board</text>
     <text x="452" y="472">Sipeed Tang Nano 4K, USB-C only</text>
     <text x="452" y="500">82 of 82 rvcc programs correct,</text>
-    <text x="452" y="522">checked on the chip, in two runs</text>
+    <text x="452" y="522">checked on the chip, seen by eye</text>
     <text x="452" y="550">Corrupted bitstream: caught</text>
     <text x="452" y="578">Bitstreams rebuild byte-identical</text>
 

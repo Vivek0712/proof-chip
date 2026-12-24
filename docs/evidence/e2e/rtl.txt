@@ -1,4 +1,5 @@
 # e2e on the RTL (rtl/proofchip_core.v), SBY + Bitwuzla, memory always ready
+# One line per program, summarised from each program's SBY prove.out and cover.out (the DONE status and the prove's elapsed clock time); PROVED means both ended DONE (PASS).
 000.hex PROVED prove 1s retired=9
 001.hex PROVED prove 1s retired=9
 002.hex PROVED prove 1s retired=9
@@ -40,7 +41,7 @@
 038.hex PROVED prove 2s retired=18
 039.hex PROVED prove 6s retired=50
 040.hex PROVED prove 6s retired=50
-041.hex prove=none cover=none retired=568
+041.hex NOT PROVED: second attempt, alone, stopped by hand after it reached '##   0:10:18  Checking assertions in step 283..' of depth 1140 (first attempt stopped for lack of memory after about 80 min) retired=568
 042.hex PROVED prove 2s retired=11
 043.hex PROVED prove 3s retired=12
 044.hex PROVED prove 4s retired=16

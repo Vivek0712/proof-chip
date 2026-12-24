@@ -30,20 +30,20 @@ Tang Nano 4K board work (M5), the first hardware run (M5b) and the end-to-end pr
 
 <img src="docs/img/journey.svg" alt="Six steps, December 2026: 1 Rattle tested hands-on; 2 a proved RISC-V core, 44 of 44 checks; 3 gate netlists proved equal to the core; 4 rvcc, a compiler written in Rattle, running on the core; 5 82 of 82 programs correct on a real Tang Nano 4K; 6 one proof per program from source text to the gates." width="100%">
 
-This repository follows one question all the way down. Part 1 tested Anthropic's Rattle hands-on: its proofs reach the machine code, and then stop at a model of the chip. Part 2 carries Rattle's idea one level down. It builds a RISC-V core, proves it against the RISC-V specification and proves its FPGA netlists equal to it. Then programs from a compiler written in Rattle run on that core, first in simulation and then on a real FPGA board. The last step proves each of those programs from its source text to the gates that ran on the board.
+This repository follows one question all the way down. Part 1 tested Anthropic's Rattle hands-on: its proofs reach the machine code, and then stop at a model of the chip. Part 2 carries Rattle's idea one level down. It builds a RISC-V core, proves it against the RISC-V specification and proves its FPGA netlists equal to it. Then programs from a compiler written in Rattle run on that core, first in simulation and then on a real FPGA board. The last step proves 81 of those 82 programs, each from its source text to the gates that ran on the board.
 
 ## On a real board
 
-<img src="docs/img/board-run.gif" alt="Tang Nano 4K: KEY1 pressed, the user LED does its lamp test (on, off), then stays on: PASS." width="220" align="right">
+<img src="docs/img/board-run.gif" alt="Tang Nano 4K running the core's C self-test: KEY1 pressed, the user LED does its lamp test (on, off), then stays on: PASS." width="220" align="right">
 
 On 24 December 2026 the proved core ran on a Sipeed Tang Nano 4K (Gowin GW1NSR-4C), powered and loaded over USB-C only:
 
-- **82 of 82 programs compiled by `rvcc` gave the expected value**, checked on the chip itself, in two full runs. `rvcc` is a compiler written in Rattle, with a proof that its code computes each expression ([M4](docs/m4.md)).
-- **A bitstream with one corrupted instruction was caught** in both runs, with error code 1, wrong result.
+- **82 of 82 programs compiled by `rvcc` gave the expected value**, checked on the chip itself. Each batch was confirmed by eye on its own and again in one full run. `rvcc` is a compiler written in Rattle, with a proof that its code computes each expression on Rattle's RISC-V model ([M4](docs/m4.md)).
+- **A bitstream with one corrupted instruction was caught** both times it was loaded, with error code 1, wrong result.
 - **The core's C self-test passed:** Fibonacci, bubble sort and prime sieve.
 - **The bitstreams are reproducible:** rebuilt after the runs, all five are byte-identical.
 
-The LED tells the story. After a reset it lights, goes dark, then stays lit if every check passed. A failure blinks its code over and over instead.
+The animation shows the core's C self-test. The rvcc batches give the same pattern. The LED tells the story: after a reset it lights, goes dark, then stays lit if every check passed. A failure blinks its code over and over instead.
 
 <br clear="right">
 
@@ -57,10 +57,10 @@ Link by link, every step from the compiled expression to the LED is proved, test
 
 The chain above has one tested link at its heart: Rattle's RISC-V model and the core agree on 60,000 random programs, but no theorem joins them. So each program that ran on the board also gets **one proof that goes straight from its source text to the gates**:
 
-- **The statement.** For every value of every input, the core runs `rvcc`'s machine code, unchanged, and halts on the right instruction. It stores exactly the value the source expression means, it fetches exactly the expected number of instructions, and it makes no stray store. The proof covers the whole run, not a window of it.
-- **On the gates that ran.** The proof runs on the Gowin gate netlist of the core, which is identical in all five board bitstreams, and on the RTL.
+- **The statement.** With memory always ready, for every value of every input, the core runs `rvcc`'s machine code, unchanged, and halts on the right instruction. It stores exactly the value the source expression means, it fetches exactly the expected number of instructions, and it makes no stray store. The proof covers the whole run, not a window of it.
+- **On the gates that ran.** The proof runs on the Gowin gate netlist of the core, which is identical in all five rvcc bitstreams, and on the RTL.
 - **Result: 81 of 82 programs proved on the gate netlist, and 81 of 82 on the RTL, with 0 failures.** Program 041, at 568 instructions, did not finish on this Mac and is not counted.
-- **It bites.** A planted bug in the spec or in the code was rejected 6 times out of 6. A core with one planted shift bug was rejected by 34 of 41 programs; the other 7 provably cannot see that bug.
+- **It bites.** A planted bug in the spec or in the code was rejected 6 times out of 6. A core with one planted shift bug was rejected by 34 of the 41 programs run that use that shift (041 was not run); the other 7 cannot see that bug.
 
 This is a proof for each of these programs, not for every program: a theorem for every expression still needs Rattle's RISC-V model joined to riscv-formal's. Details: [docs/e2e.md](docs/e2e.md).
 
@@ -100,7 +100,7 @@ That limit is the reason for this repository. Rattle closes the gap between sour
 
 Proving a full x86 processor is far beyond a small project. RISC-V makes the question tractable: its base instruction set is small and open, its specification is public, and riscv-formal already encodes that specification as checks any core can be run against. So Proof chip applies Rattle's idea one level down: write the processor, prove it against its instruction-set specification, and refuse to merge anything that does not prove.
 
-Proof chip does not use Rattle and is not part of Rattle's proof chain (Rattle targets x86; this core is RISC-V). It is the same idea, applied to hardware.
+Proof chip is not built with Rattle and is not part of Rattle's proof chain: Rattle's own backend targets x86, and this core is RISC-V. It carries the same idea one level down. Since M4, programs from `rvcc`, a small compiler written in Rattle for RISC-V, run on the core.
 
 ---
 

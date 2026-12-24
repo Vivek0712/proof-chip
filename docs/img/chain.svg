@@ -78,6 +78,6 @@
     <text x="150" y="801" text-anchor="middle" font-size="14" fill="#D1CFC5">on the board</text>
     <rect x="270" y="760" width="104" height="30" rx="15" fill="#141413"/><text x="322" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">OBSERVED</text>
     <text x="392" y="781" fill="#141413"><tspan font-weight="700">82 of 82 images</tspan> gave the expected value, on real hardware</text>
-    <text x="392" y="803" font-size="14" fill="#5E5D59">Values from an independent evaluator. Two full runs; a corrupted bitstream was caught both times.</text>
+    <text x="392" y="803" font-size="14" fill="#5E5D59">Values from an independent evaluator. Each batch confirmed alone and in a full run; corrupted bitstream caught twice.</text>
   </g>
 </svg>

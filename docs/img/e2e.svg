@@ -26,12 +26,12 @@
   <!-- meaning -->
   <rect x="444" y="130" width="330" height="96" rx="12" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
   <text x="464" y="160" font-size="14" font-weight="700" fill="#788C5D">ITS MEANING, IN VERILOG</text>
-  <text x="464" y="190" font-size="17" font-family="Menlo, Consolas, monospace" fill="#141413">want = (x0+5) &gt;&gt;&gt; 16</text>
+  <text x="464" y="190" font-size="17" font-family="Menlo, Consolas, monospace" fill="#141413">want = $signed(x0+5) &gt;&gt;&gt; 16</text>
   <text x="464" y="212" font-size="13" fill="#5E5D59">shares no code with rvcc; sim-checked vs eval.py</text>
 
   <!-- machine code + gates -->
   <rect x="300" y="352" width="474" height="120" rx="12" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
-  <text x="320" y="382" font-size="14" font-weight="700" fill="#788C5D">RVCC'S MACHINE CODE, UNCHANGED</text>
+  <text x="320" y="382" font-size="14" font-weight="700" fill="#788C5D">RVCC'S MACHINE CODE, UNCHANGED, MEMORY ALWAYS READY</text>
   <text x="320" y="406" font-size="15" fill="#141413">running on</text>
   <text x="320" y="432" font-size="17" font-weight="700" fill="#141413">the Gowin gate netlist of the core</text>
   <text x="320" y="456" font-size="13" fill="#5E5D59">the one in the bitstream that ran on the board (also the RTL)</text>
@@ -49,8 +49,9 @@
   <text x="822" y="326" font-size="15" fill="#FAF9F5">halts on the EBREAK at the right address</text>
   <text x="822" y="348" font-size="15" fill="#FAF9F5">exact instruction count; no stray store</text>
 
-  <text x="800" y="404" font-size="13" fill="#5E5D59">The code is straight-line, so the proof</text>
-  <text x="800" y="424" font-size="13" fill="#5E5D59">covers the complete run, not a window.</text>
-  <text x="800" y="452" font-size="13" fill="#5E5D59">Wrong spec, flipped code bit, planted core</text>
-  <text x="800" y="472" font-size="13" fill="#5E5D59">bug: each makes the proof fail.</text>
+  <text x="858" y="400" font-size="13" fill="#5E5D59">The code is straight-line, so the</text>
+  <text x="858" y="418" font-size="13" fill="#5E5D59">proof covers the complete run.</text>
+  <text x="858" y="446" font-size="13" fill="#5E5D59">Wrong spec, flipped code bit: rejected.</text>
+  <text x="858" y="464" font-size="13" fill="#5E5D59">Planted core bug: caught by every</text>
+  <text x="858" y="482" font-size="13" fill="#5E5D59">program that can see it.</text>
 </svg>

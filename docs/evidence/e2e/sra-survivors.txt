@@ -1,0 +1,10 @@
+028 same on 200,000 inputs: x0 0 >>s
+030 same on 200,000 inputs: x0 32 >>s
+044 same on 200,000 inputs: 49 x221 0x1000 >>s x41 + &
+052 same on 200,000 inputs: x5 x251 + x34 << 30 9 x5 x150 << >>s 0xc1c8e125 & + 42 0x1423dc9 | >>s >> 0x1 0x55f26de6 +
+054 same on 200,000 inputs: 54 51 x235 33 + >> << 0x7ff x223 0x22561840 >>s << x128 9 19 x46 - ^ 42 x107 ^ >> 39 >> + 
+068 same on 200,000 inputs: x229 0x7ffff800 7 0xfffff800 0x800 >> x2 - ^ << 55 1 ^ x128 >>s 10 0xae1b1ea3 21 - 63 ^ x1
+073 same on 200,000 inputs: 30 0x80000000 0xfff x62 | >> >> x5 0x1000 >> << x6 x3 & 45 x5 + - >> 34 x2 x5 | 0x64ae0c35
+029 DIFFERS: x0 31 >>s
+031 DIFFERS: x0 33 >>s
+045 DIFFERS: 0xffffffff x20 >>s 0xfff 0x1000 ^ 47 >>s |

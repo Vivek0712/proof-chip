@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
-core=rtl; stall=0; jobs=8; neg=0; cases=()
+core=rtl; stall=0; jobs=2; neg=0; cases=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --core) core=$2; shift 2 ;;
@@ -91,8 +91,8 @@ mut=$out/core-sra-as-srl.v
 sed 's/3.b101:  alu_result = f7_alt ? sra_result : (rs1_val >> shamt);/3'"'"'b101:  alu_result = rs1_val >> shamt;/' rtl/proofchip_core.v > "$mut"
 cmp -s "$mut" rtl/proofchip_core.v && { echo "e2e: could not make the SRA mutant" >&2; exit 2; }
 {
-    for c in 007.hex 060.hex 080.hex; do echo "spec-$c $c --mutate-spec"; done
-    for c in 007.hex 060.hex 080.hex; do echo "code-$c $c --flip-code 7"; done
+    for c in 014.hex 060.hex 080.hex; do echo "spec-$c $c --mutate-spec"; done
+    for c in 014.hex 060.hex 080.hex; do echo "code-$c $c --flip-code 7"; done
 } | xargs -P "$jobs" -L1 bash -c 'one "$@"' _ | sort | tee "$out/results.txt"
 # The SRA mutant: every case whose expression uses >>s.
 srcases=$(python3 - <<'EOF'
@@ -109,5 +109,9 @@ pc=$(grep -cE '^(spec|code)-' "$out/results.txt"); pf=$(grep -E '^(spec|code)-' 
 sn=$(grep -c '^sra-' "$out/results.txt"); sf=$(grep '^sra-' "$out/results.txt" | grep -c ' FAILS(')
 echo "e2e negatives: planted spec and code bugs rejected $pf of $pc; SRA-as-SRL core rejected by $sf of $sn programs that use >>s"
 grep '^sra-' "$out/results.txt" | grep -v ' FAILS(' | sed 's/^/  survivor: /'
-[ "$pf" = "$pc" ] && [ "$sf" -gt 0 ] && ! grep -q 'ERROR\|MISMATCH' "$out/results.txt" && { echo "e2e negatives: PASS"; exit 0; }
+# The survivors must be exactly the programs that cannot see the bug (proofs/e2e/sra-survivors.py).
+blind="028.hex 030.hex 044.hex 052.hex 054.hex 068.hex 073.hex"
+surv=$(grep '^sra-' "$out/results.txt" | grep -v ' FAILS(' | sed 's/^sra-\([0-9]*\.hex\).*/\1/' | tr '\n' ' ' | sed 's/ $//')
+[ "$surv" = "$blind" ] || echo "e2e negatives: survivors '$surv' are not the known-blind set '$blind'"
+[ "$pf" = "$pc" ] && [ "$surv" = "$blind" ] && ! grep -q 'ERROR\|MISMATCH' "$out/results.txt" && { echo "e2e negatives: PASS"; exit 0; }
 echo "e2e negatives: FAIL"; exit 1

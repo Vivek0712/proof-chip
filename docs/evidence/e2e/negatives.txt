@@ -1,8 +1,8 @@
 e2e: core rtl, stall 0, Yosys 0.72+post | SBY v0.72 | Bitwuzla 0.11.1
-code-007.hex FAILS(a_result) 0s retired=9 depth=22
+code-014.hex FAILS(a_result) 0s retired=10 depth=24
 code-060.hex FAILS(a_result) 4s retired=55 depth=114
 code-080.hex FAILS(a_result) 10s retired=108 depth=220
-spec-007.hex FAILS(a_result) 0s retired=9 depth=22
+spec-014.hex FAILS(a_result) 0s retired=10 depth=24
 spec-060.hex FAILS(a_result) 4s retired=55 depth=114
 spec-080.hex FAILS(a_result) 10s retired=108 depth=220
 sra-028.hex PROVED 0s retired=11 depth=26
@@ -33,7 +33,7 @@ sra-064.hex FAILS(a_result) 5s retired=66 depth=136
 sra-065.hex FAILS(a_result) 5s retired=67 depth=138
 sra-066.hex FAILS(a_result) 6s retired=76 depth=156
 sra-067.hex FAILS(a_result) 6s retired=74 depth=152
-sra-068.hex PROVED 5s retired=82 depth=168
+sra-068.hex PROVED 6s retired=82 depth=168
 sra-069.hex FAILS(a_result) 7s retired=77 depth=158
 sra-070.hex FAILS(a_result) 7s retired=79 depth=162
 sra-071.hex FAILS(a_result) 7s retired=82 depth=168
@@ -52,6 +52,6 @@ e2e negatives: planted spec and code bugs rejected 6 of 6; SRA-as-SRL core rejec
   survivor: sra-044.hex PROVED 1s retired=16 depth=36
   survivor: sra-052.hex PROVED 2s retired=37 depth=78
   survivor: sra-054.hex PROVED 2s retired=43 depth=90
-  survivor: sra-068.hex PROVED 5s retired=82 depth=168
+  survivor: sra-068.hex PROVED 6s retired=82 depth=168
   survivor: sra-073.hex PROVED 6s retired=90 depth=184
 e2e negatives: PASS
