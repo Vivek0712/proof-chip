@@ -87,6 +87,10 @@ python3 proofs/sanity.py mutate
 
 `proofs/equiv/run-equiv.sh` proves the iCE40 netlist of the core equivalent to the RTL. It is not part of the gate. Results, assumptions and limits are in [fpga.md](fpga.md), section 12.3.
 
+## Gowin netlist equivalence (M5)
+
+`proofs/equiv-gowin/run.sh` (after `sim/gowin/build.sh`) proves the `synth_gowin` netlist of the core equivalent to the RTL (unbounded 2-induction, with a cover check; 13 broken netlists, all rejected on the placed netlist, while on the standalone netlist 12 are rejected and 1 is proven equivalent, so it is not a break). It also proves the routed netlist from nextpnr equal to the synthesised netlist for the whole Tang Nano 4K design: flip-flops and block RAMs are matched one to one, and the logic is proved equal by SAT. It is not part of the gate. Results, assumptions, the trusted Gowin block RAM and routed-cell models, and which layer is proven and which only simulated, are in [gowin.md](gowin.md), section 11.2.
+
 ## AXI4-Lite slave of the F2 design (M3)
 
 `proofs/f2/run-axil.sh --negative` checks `rtl/f2/f2_axil_slave.v`. It is not part of the gate. Results, assumptions and limits are in [f2.md](f2.md), section "Formal checks of the AXI slave".
