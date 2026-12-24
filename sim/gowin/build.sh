@@ -21,6 +21,12 @@
 #                           (2 pulses) or traps (4 pulses), UNIT_LOG2 $VARIANT_UNIT_LOG2
 #                           (default 12) so the blink code is short to simulate.
 #                           These are for simulation; they are not shipped.
+# Bench options (environment), both for the board bring-up (docs/bench.md):
+#   UART_PIN=N        put UART_TX on FPGA pin N instead of 47 (for example 42,
+#                     if pin 47 turns out noisy). The pin moves in a copy of the
+#                     CST; the logic and the netlist the proofs check are unchanged.
+#   LED_ACTIVE_LOW=0  the on-board LED is active high (default 1, active low).
+#                     This changes the LED driver, so rerun proofs/equiv-gowin.
 # Exits non-zero if any step fails, an IO is unconstrained, or the routed
 # Fmax is below 27 MHz.
 set -euo pipefail
@@ -39,6 +45,10 @@ device=GW1NSR-LV4CQN48PC6/I5
 family=GW1NS-4
 cst=rtl/gowin/tangnano4k.cst
 out=sim/build/gowin
+uart_pin=${UART_PIN:-47}
+led_active_low=${LED_ACTIVE_LOW:-1}
+case "$uart_pin" in ''|*[!0-9]*) echo "error: UART_PIN must be a pin number" >&2; exit 2 ;; esac
+case "$led_active_low" in 0|1) ;; *) echo "error: LED_ACTIVE_LOW must be 0 or 1" >&2; exit 2 ;; esac
 variant_unit=${VARIANT_UNIT_LOG2:-12}
 
 cross=
@@ -61,6 +71,13 @@ sha256() {
 # Start clean, so that a failed build cannot leave old results behind.
 rm -rf "$out"
 mkdir -p "$out"
+if [ "$uart_pin" != 47 ]; then
+    sed 's/^IO_LOC  "UART_TX" 47;/IO_LOC  "UART_TX" '"$uart_pin"';/' rtl/gowin/tangnano4k.cst > "$out/tangnano4k.cst"
+    grep -q "^IO_LOC  \"UART_TX\" $uart_pin;" "$out/tangnano4k.cst" ||
+        { echo "error: could not move UART_TX to pin $uart_pin" >&2; exit 1; }
+    cst=$out/tangnano4k.cst
+    echo "== UART_TX on pin $uart_pin (CST copy $cst)"
+fi
 
 # compile NAME CFLAGS...: the suite firmware as NAME.elf, NAME.dis, NAME.hex.
 # The M2 programs and reports are compiled unchanged; -D gives their symbols
@@ -100,7 +117,7 @@ implement() {
         read_verilog rtl/proofchip_core.v rtl/fpga/uart_tx.v rtl/gowin/led_report.v
         read_verilog -defer rtl/fpga/soc_ram.v rtl/fpga/proofchip_soc.v
         read_verilog -defer rtl/gowin/proofchip_tangnano4k.v
-        hierarchy -check -top proofchip_tangnano4k -chparam IMAGE \"$image\" -chparam UNIT_LOG2 $unit
+        hierarchy -check -top proofchip_tangnano4k -chparam IMAGE \"$image\" -chparam UNIT_LOG2 $unit -chparam LED_ACTIVE_LOW $led_active_low
         setattr -mod -set keep_hierarchy 1 proofchip_core
         synth_gowin -nolutram -top proofchip_tangnano4k -json $base.json
         check -assert
@@ -136,7 +153,7 @@ compile suite
 compile suite_break2 -DSUITE_BREAK=2
 compile suite_trap -DSUITE_TRAP
 
-export out mhz seed device family cst
+export out mhz seed device family cst led_active_low
 export -f implement
 names=(proofchip)
 jobs=("proofchip suite 22")
@@ -160,6 +177,7 @@ fi
     echo
     cat "$out/figures.txt"
     echo
+    echo "UART_TX pin $uart_pin, LED_ACTIVE_LOW $led_active_low"
     echo "proofchip.fs is the bitstream to load (suite firmware, LED unit 2^22 cycles)."
     [ "$variants" = 1 ] && echo "suite_break2 and suite_trap are simulation variants (LED unit 2^$variant_unit), not for the board."
     echo

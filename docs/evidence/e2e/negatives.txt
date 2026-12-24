@@ -1,0 +1,57 @@
+e2e: core rtl, stall 0, Yosys 0.72+post | SBY v0.72 | Bitwuzla 0.11.1
+code-014.hex FAILS(a_result) 0s retired=10 depth=24
+code-060.hex FAILS(a_result) 4s retired=55 depth=114
+code-080.hex FAILS(a_result) 10s retired=108 depth=220
+spec-014.hex FAILS(a_result) 0s retired=10 depth=24
+spec-060.hex FAILS(a_result) 4s retired=55 depth=114
+spec-080.hex FAILS(a_result) 10s retired=108 depth=220
+sra-028.hex PROVED 0s retired=11 depth=26
+sra-029.hex FAILS(a_result) 0s retired=11 depth=26
+sra-030.hex PROVED 0s retired=11 depth=26
+sra-031.hex FAILS(a_result) 0s retired=11 depth=26
+sra-032.hex FAILS(a_result) 0s retired=10 depth=24
+sra-033.hex FAILS(a_result) 0s retired=10 depth=24
+sra-034.hex FAILS(a_result) 0s retired=10 depth=24
+sra-037.hex FAILS(a_result) 0s retired=14 depth=32
+sra-044.hex PROVED 1s retired=16 depth=36
+sra-045.hex FAILS(a_result) 1s retired=20 depth=44
+sra-047.hex FAILS(a_result) 1s retired=22 depth=48
+sra-051.hex FAILS(a_result) 2s retired=34 depth=72
+sra-052.hex PROVED 2s retired=37 depth=78
+sra-053.hex FAILS(a_result) 3s retired=37 depth=78
+sra-054.hex PROVED 2s retired=43 depth=90
+sra-055.hex FAILS(a_result) 3s retired=41 depth=86
+sra-056.hex FAILS(a_result) 3s retired=48 depth=100
+sra-057.hex FAILS(a_result) 3s retired=46 depth=96
+sra-058.hex FAILS(a_result) 4s retired=52 depth=108
+sra-059.hex FAILS(a_result) 4s retired=54 depth=112
+sra-060.hex FAILS(a_result) 4s retired=55 depth=114
+sra-061.hex FAILS(a_result) 4s retired=57 depth=118
+sra-062.hex FAILS(a_result) 5s retired=65 depth=134
+sra-063.hex FAILS(a_result) 5s retired=64 depth=132
+sra-064.hex FAILS(a_result) 5s retired=66 depth=136
+sra-065.hex FAILS(a_result) 5s retired=67 depth=138
+sra-066.hex FAILS(a_result) 6s retired=76 depth=156
+sra-067.hex FAILS(a_result) 6s retired=74 depth=152
+sra-068.hex PROVED 6s retired=82 depth=168
+sra-069.hex FAILS(a_result) 7s retired=77 depth=158
+sra-070.hex FAILS(a_result) 7s retired=79 depth=162
+sra-071.hex FAILS(a_result) 7s retired=82 depth=168
+sra-072.hex FAILS(a_result) 7s retired=86 depth=176
+sra-073.hex PROVED 6s retired=90 depth=184
+sra-074.hex FAILS(a_result) 8s retired=88 depth=180
+sra-076.hex FAILS(a_result) 9s retired=102 depth=208
+sra-077.hex FAILS(a_result) 8s retired=95 depth=194
+sra-078.hex FAILS(a_result) 10s retired=104 depth=212
+sra-079.hex FAILS(a_result) 10s retired=104 depth=212
+sra-080.hex FAILS(a_result) 10s retired=108 depth=220
+sra-081.hex FAILS(a_result) 10s retired=111 depth=226
+e2e negatives: planted spec and code bugs rejected 6 of 6; SRA-as-SRL core rejected by 34 of 41 programs that use >>s
+  survivor: sra-028.hex PROVED 0s retired=11 depth=26
+  survivor: sra-030.hex PROVED 0s retired=11 depth=26
+  survivor: sra-044.hex PROVED 1s retired=16 depth=36
+  survivor: sra-052.hex PROVED 2s retired=37 depth=78
+  survivor: sra-054.hex PROVED 2s retired=43 depth=90
+  survivor: sra-068.hex PROVED 6s retired=82 depth=168
+  survivor: sra-073.hex PROVED 6s retired=90 depth=184
+e2e negatives: PASS

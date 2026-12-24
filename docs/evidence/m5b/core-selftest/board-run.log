@@ -1,0 +1,44 @@
+board-run: detecting a Tang Nano 4K (openFPGALoader -b tangnano4k --detect)
+  Jtag frequency : requested 6.00MHz    -> real 6.00MHz   
+  index 0:
+  	idcode 0x100981b
+  	manufacturer Gowin
+  	family GW1NSR
+  	model  GW1NSR-4C
+  	irlength 8
+board-run: loading sim/build/gowin/proofchip.fs to SRAM (lost at power-off; use --flash to keep it)
+write to ram
+Jtag frequency : requested 6.00MHz    -> real 6.00MHz   
+Parse file Parse sim/build/gowin/proofchip.fs: 
+Done
+DONE
+Erase SRAM Load SRAM Load SRAM: [==================================================] 100.00%
+
+Done
+DONE
+CRC check: Success
+board-run: loaded.
+
+What the LED (pin 10) should do now (T = 2^22 cycles = 155 ms at 27 MHz):
+  1. Lamp test: lit for 0.62 s, then dark for 0.62 s.
+  2. PASS: steady lit from then on. The suite finishes long before the lamp
+     test ends, so the fast flicker of the running phase is normally not seen.
+  FAIL n: n short pulses (lit 155 ms, dark 155 ms), then dark about 1.1 s,
+     repeated:  1 = fib  2 = sort  3 = primes  4 = trap or bus error.
+  A flicker (toggling every 78 ms) that never stops means the core is stuck.
+The LED polarity is not confirmed (docs/gowin.md F3); the design assumes
+active low. If it is the other way round, PASS looks like dark 0.62 s,
+lit 0.62 s, then steady dark. FAIL still repeats, so the two cannot be confused.
+Press KEY1 to run the suite again; the lamp test restarts.
+
+External LEDs on the header, if wired (docs/bench.md; camera unplugged):
+  yellow (pin 41) on from reset until the suite ends, then steady:
+    green (pin 39) = PASS        red (pin 40) = FAIL (any program, or a trap)
+  The suite takes well under a second, so yellow is only a short flash.
+  Yellow staying on means the core never finished. A dark LED that should be
+  lit is usually an LED in backwards (short leg, flat side goes to GND).
+
+board-run: no --uart given, so the result is the LED above. For the text
+  report, connect a 3.3 V USB-serial adapter's RX to pin 47 and GND to GND
+  (check the header position on the Sipeed pinout first, docs/gowin.md F7),
+  then run with --uart DEVICE.

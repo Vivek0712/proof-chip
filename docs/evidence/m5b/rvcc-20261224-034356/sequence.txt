@@ -1,0 +1,2 @@
+b1 03:43:57 46b97187a17d4142 want=PASS (lamp test, then steady lit)
+b1 (03:43:57): user observed steady on = PASS, 13 images.

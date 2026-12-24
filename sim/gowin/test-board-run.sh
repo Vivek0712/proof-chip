@@ -52,7 +52,8 @@ fi
 # 2. Stand-in loader.
 cat > "$dir/bin/openFPGALoader" <<'EOF'
 #!/usr/bin/env bash
-# Stand-in for tests only. FAKE_MODE: nodevice, usbperm, wrongid, ok, loadfail.
+# Stand-in for tests only. FAKE_MODE: nodevice, usbperm, wrongid, ok, loadfail,
+# silentfail, nodone.
 echo "$*" >> "$FAKE_ARGS"
 case "$*" in *--detect*)
     case "$FAKE_MODE" in
@@ -64,6 +65,11 @@ case "$*" in *--detect*)
 esac
 [ "$FAKE_MODE" = loadfail ] && { echo "write failed"; exit 1; }
 echo "Load SRAM: [====] 100.00%"
+# silentfail: what openFPGALoader 1.2.0 printed on the bench with a bad USB
+# cable (configuration rejected), with exit status 0. nodone: no DONE line.
+[ "$FAKE_MODE" = silentfail ] && { echo "FAIL"; exit 0; }
+[ "$FAKE_MODE" = nodone ] && exit 0
+printf 'DONE\nCRC check: Success\n'
 exit 0
 EOF
 chmod +x "$dir/bin/openFPGALoader"
@@ -98,6 +104,8 @@ else
 fi
 
 expect fake-load-fails 1 "failed to load the SRAM" fake loadfail
+expect fake-load-prints-fail 1 "printed FAIL \\(exit status was 0\\)" fake silentfail
+expect fake-load-no-done 1 "did not report DONE" fake nodone
 expect missing-bitstream 1 "not found or empty" "$run" --fs "$dir/none.fs"
 expect missing-uart-device 1 "does not exist" fake ok --uart "$dir/no-such-tty"
 expect bad-option 1 "usage" "$run" --bogus

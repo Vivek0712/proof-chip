@@ -103,10 +103,10 @@ The full Sipeed schematic PDF is only on dl.sipeed.com, which is outside the all
 |---|---|---|
 | F1 Device | GW1NSR-LV4CQN48PC6/I5, family GW1NS-4. Sipeed also lists C7/I6. | P1 line 7 ("GW1NSR-LV4CQN48PC6/I5"); P2 line 198 ("C6/I5 or C7/I6"); A1 Makefile lines 495 to 504 (`gowin_pack -c -d GW1NS-4 --mspi_as_gpio`, `--device GW1NSR-LV4CQN48PC7/I6`) |
 | F2 27 MHz clock | Pin 45, net `SYS_CLK`, bank 1, LVCMOS33 | S1 `key_blink.cst` lines 9 and 10 (`IO_LOC "clk" 45;`) and `key_blink.v` (`clk_frequency = 27_000_000`); A1 cst lines 22 to 24; A2 (`PIN45_IOT13A SYS_CLK`) |
-| F3 User LED | One LED, pin 10 (the `MODE` pin, IOT7A), LVCMOS33, DRIVE=8. **The polarity is not confirmed by any source.** | S1 `key_blink.cst` lines 2 and 3; P1 `examples/led.md` line 104; A2 (`PIN10_IOT7A/7B MODE`) |
+| F3 User LED | One LED, pin 10 (the `MODE` pin, IOT7A), LVCMOS33, DRIVE=8. **The polarity is not confirmed by any source.** Resolved on the bench, 24 Dec 2026: **active high** ([m5b.md](m5b.md), section 4). | S1 `key_blink.cst` lines 2 and 3; P1 `examples/led.md` line 104; A2 (`PIN10_IOT7A/7B MODE`) |
 | F4 Keys | KEY1 is pin 14 and KEY2 is pin 15, both in bank 3 (1.8 V): LVCMOS18 with `PULL_MODE=UP`. A pressed key reads low. This is inferred from the pull-up and the inverted read in S1; no source says it in words. | A2 (`PIN14_IOB4B KEY1`, `PIN15_IOB5A KEY2`); S1 `key_blink.cst` lines 4 to 7 (pins, `PULL_MODE=UP`, `BANK_VCCIO=1.8`) and `key_blink.v` line 26 (`~key[0]`); `IO_TYPE=LVCMOS18` from A1 `tangnano4k.cst` lines 14 to 17 |
 | F5 Reset key | KEY1 | S1 README line 21 ("KEY_1 is reset"), `dk_video.cst` (`IO_LOC "I_rst_n" 14;`) |
-| F6 USB-UART to the FPGA | **Not confirmed. The sources conflict.** The BL702 is the JTAG programmer (P1 line 42). Sipeed's general FAQ says "the debugger can be used for Jtag and UART" (P2 line 71), but no 4K-specific source shows UART wiring. Third-party notes disagree: one says there is no UART, another says solder bridges R11 and R12 connect the BL702 to FPGA pins 34 and 35. | P1, P2; third-party sources are not used for the design |
+| F6 USB-UART to the FPGA | **Not confirmed. The sources conflict.** The BL702 is the JTAG programmer (P1 line 42). Sipeed's general FAQ says "the debugger can be used for Jtag and UART" (P2 line 71), but no 4K-specific source shows UART wiring. Third-party notes disagree: one says there is no UART, another says solder bridges R11 and R12 connect the BL702 to FPGA pins 34 and 35. Resolved on the bench, 24 Dec 2026: on this board the BL702's second channel received **0 bytes** from builds with `UART_TX` on pin 35 and on pin 34, so it is not wired to the FPGA ([m5b.md](m5b.md), section 4). | P1, P2; third-party sources are not used for the design |
 | F7 UART TX pin | Pin 47 (`MSPI_DO`, bank 1, 3.3 V). It can be used as a GPIO with `gowin_pack --mspi_as_gpio`. Which header position it is on must be checked against the Sipeed pinout before wiring; the label is not confirmed. | A1 cst lines 41 to 45 (`IO_LOC "gpio[0]" 47;` with LVCMOS33); A2 (`PIN47_IOT11B MSPI_DO`) |
 | F8 Pins 44 and 46 | Camera I2C (`CAMERA_SCL`, `CAMERA_SDA`); apicula uses them as the Cortex-M3 UART. Not used here. | A2; A1 cst lines 31 to 35 |
 | F9 Resources | 4608 LUT4, 3456 registers, 180 Kbit block SRAM. The nextpnr feasibility run reports 10 BSRAM. | P1 lines 21 to 24; section 3 |
@@ -130,7 +130,7 @@ The CST must name every port, so that a misspelt name is an error. If nextpnr on
 
 ## 6. Result reporting on the LED
 
-The polarity of the LED is unknown (F3). The top therefore has a parameter `LED_ACTIVE_LOW`, default 1, and the pattern is designed so that it can be read with either polarity. "Lit" below means the logical LED state; with the wrong polarity, lit and dark swap.
+The polarity of the LED was unknown when this was designed (F3; it is active high, see [m5b.md](m5b.md)). The top therefore has a parameter `LED_ACTIVE_LOW`, default 1 (the board needs 0, which `sim/gowin/bench-run.sh` uses), and the pattern is designed so that it can be read with either polarity. "Lit" below means the logical LED state; with the wrong polarity, lit and dark swap.
 
 Timing unit: `T = 2^22` cycles = 155 ms at 27 MHz. The counter width is a parameter (`UNIT_LOG2`, default 22), so the RTL testbench can use a smaller value.
 
@@ -372,6 +372,6 @@ Not verified: anything on the board, including the header positions of pins 39, 
 ## 12. Known limits
 
 - No hardware run. The LED polarity, the header position of pin 47, and the power-up behaviour of the GW1NSR are unverified.
-- The USB-UART is not confirmed (F6), so the UART report needs an external adapter.
+- The BL702 gives the FPGA no USB-UART on this board (F6, checked in [m5b.md](m5b.md)), so the UART report needs an external adapter.
 - `gowin_pack`, the bitstream and the chip are trusted. P4, if it is done, gives only a simulation check of the unpacked bitstream.
 - Timing comes from nextpnr's Gowin timing model for one seed. It is not measured.

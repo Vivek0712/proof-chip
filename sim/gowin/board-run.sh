@@ -26,7 +26,8 @@
 #
 # Exit status:
 #   0  loaded; UART text matched (with --uart), or read the LED (without)
-#   1  usage error, missing tool or bitstream, load failed, wrong device,
+#   1  usage error, missing tool or bitstream, load failed (including a
+#      FAIL line with exit 0), wrong device,
 #      or detection failed for a reason other than "device not found"
 #   2  no board found: openFPGALoader reports "device not found" (today's state)
 #   3  UART text did not match the expected text
@@ -76,9 +77,10 @@ What the LED (pin 10) should do now (T = 2^22 cycles = 155 ms at 27 MHz):
   FAIL n: n short pulses (lit 155 ms, dark 155 ms), then dark about 1.1 s,
      repeated:  1 = fib  2 = sort  3 = primes  4 = trap or bus error.
   A flicker (toggling every 78 ms) that never stops means the core is stuck.
-The LED polarity is not confirmed (docs/gowin.md F3); the design assumes
-active low. If it is the other way round, PASS looks like dark 0.62 s,
-lit 0.62 s, then steady dark. FAIL still repeats, so the two cannot be confused.
+The on-board LED is active high (docs/gowin.md F3, confirmed on the bench).
+Build with LED_ACTIVE_LOW=0 (bench-run.sh does). A build with the RTL default
+LED_ACTIVE_LOW=1 shows the pattern inverted: dark 0.62 s, lit 0.62 s, then
+steady dark for PASS. FAIL still repeats, so the two cannot be confused.
 Press KEY1 to run the suite again; the lamp test restarts.
 
 External LEDs on the header, if wired (docs/bench.md; camera unplugged):
@@ -205,14 +207,39 @@ fi
 # ---------------------------------------------------------------------------
 # 3. Load
 # ---------------------------------------------------------------------------
+# openFPGALoader 1.2.0 can print "FAIL" (configuration rejected: a bad USB
+# cable gave status 0x80fa00fa on the bench, docs/bench.md) and still exit 0.
+# So its exit status is not enough: the log must hold no FAIL line, and an
+# SRAM load must end with DONE and a good CRC.
+load_log=$(mktemp)
 if [ "$flash" = 1 ]; then
     echo "board-run: writing $fs to the SPI FLASH (--flash given; this persists)"
-    openFPGALoader -b tangnano4k --write-flash "$fs" || die "openFPGALoader failed to write the flash"
+    mode=--write-flash
 else
     echo "board-run: loading $fs to SRAM (lost at power-off; use --flash to keep it)"
-    openFPGALoader -b tangnano4k --write-sram "$fs" || die "openFPGALoader failed to load the SRAM"
+    mode=--write-sram
 fi
-echo "board-run: loaded."
+set +e
+openFPGALoader -b tangnano4k "$mode" "$fs" 2>&1 | tee "$load_log"
+load_status=${PIPESTATUS[0]}
+set -e
+if [ "$load_status" -ne 0 ]; then
+    rm -f "$load_log"
+    if [ "$flash" = 1 ]; then die "openFPGALoader failed to write the flash (exit $load_status)"; fi
+    die "openFPGALoader failed to load the SRAM (exit $load_status)"
+fi
+if grep -qE "(^|[^A-Za-z])FAIL([^A-Za-z]|$)" "$load_log"; then
+    rm -f "$load_log"
+    die "openFPGALoader printed FAIL (exit status was 0): the FPGA rejected the
+  configuration. On the bench this was a charge-only or worn USB cable; try a
+  short data cable"
+fi
+if [ "$flash" = 0 ] && ! { grep -q "DONE" "$load_log" && grep -q "CRC check: Success" "$load_log"; }; then
+    rm -f "$load_log"
+    die "openFPGALoader did not report DONE and \"CRC check: Success\"; the load is not trusted"
+fi
+rm -f "$load_log"
+echo "board-run: loaded (DONE, CRC check: Success)."
 echo
 led_instructions
 echo

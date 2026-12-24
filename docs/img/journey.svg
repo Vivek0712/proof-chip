@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="640" fill="#FAF9F5"/>
+  <text x="60" y="62" font-size="30" font-weight="700" fill="#141413">From Rattle to a real FPGA, one checked step at a time</text>
+  <text x="60" y="94" font-size="17" fill="#5E5D59">December 2026. Every step has its own evidence in this repository; the numbers are the measured ones.</text>
+
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#B0AEA5"/>
+    </marker>
+  </defs>
+
+  <!-- arrows -->
+  <g stroke="#B0AEA5" stroke-width="3" fill="none" marker-end="url(#ar)">
+    <line x1="400" y1="232" x2="428" y2="232"/>
+    <line x1="772" y1="232" x2="800" y2="232"/>
+    <path d="M986,346 L986,372 L214,372 L214,380"/>
+    <line x1="400" y1="496" x2="428" y2="496"/>
+    <line x1="772" y1="496" x2="800" y2="496"/>
+  </g>
+
+  <!-- card template: 340 x 228 -->
+  <g font-size="15" fill="#141413">
+    <!-- 1 -->
+    <rect x="60" y="120" width="340" height="226" rx="14" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+    <circle cx="96" cy="156" r="20" fill="#D97757"/><text x="96" y="162" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="128" y="152" font-size="13" font-weight="700" fill="#D97757">PART 1</text>
+    <text x="128" y="172" font-size="19" font-weight="700">Rattle, tested hands-on</text>
+    <text x="80" y="208">Compiler bootstrapped from source;</text>
+    <text x="80" y="230">last two builds identical, byte for byte</text>
+    <text x="80" y="258">7 of 7 safe/unsafe verdicts as expected</text>
+    <text x="80" y="286">Linux 7.0 booted on its formal x86 model</text>
+    <text x="80" y="322" font-size="13" fill="#5E5D59">Its proofs stop at a model of the chip.</text>
+
+    <!-- 2 -->
+    <rect x="432" y="120" width="340" height="226" rx="14" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+    <circle cx="468" cy="156" r="20" fill="#788C5D"/><text x="468" y="162" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="500" y="152" font-size="13" font-weight="700" fill="#788C5D">PART 2 · M1</text>
+    <text x="500" y="172" font-size="19" font-weight="700">A proved RISC-V core</text>
+    <text x="452" y="208">RV32I core in 320 lines of Verilog</text>
+    <text x="452" y="236">44 of 44 riscv-formal checks pass</text>
+    <text x="452" y="264">5 of 5 planted bugs caught;</text>
+    <text x="452" y="286">C programs caught 2</text>
+    <text x="452" y="322" font-size="13" fill="#5E5D59">Rattle's idea, one level down.</text>
+
+    <!-- 3 -->
+    <rect x="804" y="120" width="340" height="226" rx="14" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+    <circle cx="840" cy="156" r="20" fill="#788C5D"/><text x="840" y="162" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">3</text>
+    <text x="872" y="152" font-size="13" font-weight="700" fill="#788C5D">M2 · M3 · M5</text>
+    <text x="872" y="172" font-size="19" font-weight="700">Netlists proved = RTL</text>
+    <text x="824" y="208">iCE40 and Gowin gate netlists proved</text>
+    <text x="824" y="230">equal to the core, by induction</text>
+    <text x="824" y="258">13 sabotaged netlists: each rejected</text>
+    <text x="824" y="280">or proven truly equivalent</text>
+    <text x="824" y="322" font-size="13" fill="#5E5D59">Also built as AWS F2 custom logic (M3).</text>
+
+    <!-- 4 -->
+    <rect x="60" y="384" width="340" height="226" rx="14" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+    <circle cx="96" cy="420" r="20" fill="#D97757"/><text x="96" y="426" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">4</text>
+    <text x="128" y="416" font-size="13" font-weight="700" fill="#D97757">M4</text>
+    <text x="128" y="436" font-size="19" font-weight="700">Rattle meets RISC-V</text>
+    <text x="80" y="472">rvcc: a compiler written in Rattle,</text>
+    <text x="80" y="494">proved correct on Rattle's RISC-V model</text>
+    <text x="80" y="522">82 programs correct in simulation</text>
+    <text x="80" y="550">60,000 random programs: Rattle's</text>
+    <text x="80" y="572">RISC-V model = the core, 0 mismatches</text>
+
+    <!-- 5 -->
+    <rect x="432" y="384" width="340" height="226" rx="14" fill="#FFFFFF" stroke="#D1CFC5" stroke-width="2"/>
+    <circle cx="468" cy="420" r="20" fill="#141413"/><text x="468" y="426" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">5</text>
+    <text x="500" y="416" font-size="13" font-weight="700" fill="#141413">M5b</text>
+    <text x="500" y="436" font-size="19" font-weight="700">On a real FPGA board</text>
+    <text x="452" y="472">Sipeed Tang Nano 4K, USB-C only</text>
+    <text x="452" y="500">82 of 82 rvcc programs correct,</text>
+    <text x="452" y="522">checked on the chip, seen by eye</text>
+    <text x="452" y="550">Corrupted bitstream: caught</text>
+    <text x="452" y="578">Bitstreams rebuild byte-identical</text>
+
+    <!-- 6 -->
+    <rect x="804" y="384" width="340" height="226" rx="14" fill="#141413"/>
+    <circle cx="840" cy="420" r="20" fill="#788C5D"/><text x="840" y="426" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">6</text>
+    <text x="872" y="416" font-size="13" font-weight="700" fill="#A9B98F">E2E</text>
+    <text x="872" y="436" font-size="19" font-weight="700" fill="#FAF9F5">One proof per program</text>
+    <text x="824" y="472" fill="#FAF9F5">From the source expression to the</text>
+    <text x="824" y="494" fill="#FAF9F5">gate netlist on the board, for every</text>
+    <text x="824" y="516" fill="#FAF9F5">input value, whole run; no ISA model between</text>
+    <text x="824" y="550" fill="#FAF9F5">81 of 82 proved on the gates</text>
+    <text x="824" y="572" fill="#FAF9F5">and on the RTL; 0 failures</text>
+  </g>
+</svg>

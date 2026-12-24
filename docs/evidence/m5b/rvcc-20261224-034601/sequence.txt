@@ -1,0 +1,6 @@
+b0 03:46:02 56b9fb4c74a1b76a want=PASS (lamp test, then steady lit)
+b1 03:46:18 46b97187a17d4142 want=PASS (lamp test, then steady lit)
+b2 03:46:34 3ab7ca2f7c9efadd want=PASS (lamp test, then steady lit)
+b3 03:46:50 163876aed477bb24 want=PASS (lamp test, then steady lit)
+neg-rom 03:47:06 3b890dd5d62c1fa4 want=FAIL 1 (one pulse, pause, repeated)
+Run 2 (operator observed): b0 03:46:02, b1 03:46:18, b2 03:46:34, b3 03:46:50 each blink then steady on = PASS; neg-rom 03:47:06 repeated single blink = FAIL 1 as expected.
