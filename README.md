@@ -64,6 +64,10 @@ The chain above has one tested link at its heart: Rattle's RISC-V model and the 
 
 This is a proof for each of these programs, not for every program: a theorem for every expression still needs Rattle's RISC-V model joined to riscv-formal's. Details: [docs/e2e.md](docs/e2e.md).
 
+## Beyond the processor: a pre-trade risk check
+
+The same method on a different kind of hardware: the check that sits between a trading strategy and the market and rejects any order that is too large, priced outside a band, or past the desk's credit line. Five plain rules are proved for every sequence of orders, with no depth limit. Five planted bugs are each rejected by a rule; ordinary random tests miss four of them. One is a value kept in 32 bits, which lets a single order worth 5.2 times the credit line through. A research demo, not used to trade. Details and limits: [docs/m6.md](docs/m6.md). Rerun: `apps/risk-check/run.sh`.
+
 ## In short
 
 - **The chip.** `proofchip_core` is a small 32-bit RISC-V processor (RV32I base integer instruction set) in 320 lines of Verilog-2005. It runs C programs compiled with GCC.
