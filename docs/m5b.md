@@ -8,9 +8,9 @@ Status: **done on 24 December 2026.** On a Sipeed Tang Nano 4K, powered and load
 
 The rvcc result was confirmed by eye for each batch on its own, and again in one full run. The corrupted bitstream was caught both times it was loaded.
 
-<img src="img/chain.svg" alt="The chain from a Rattle-proven compiler to an LED on a real FPGA: compiler proved, Rattle's RV32I model tested against the core, core proved against RV32I (bounded), Gowin netlist proved equal to the RTL, routed design tested, bitstream and silicon trusted, 82 of 82 programs observed correct on the board." width="100%">
+<img src="img/chain.svg" alt="The chain from a Rattle-proven compiler to an LED on a real FPGA: compiler proved, the project's own RV32I model tested against the core, core proved against RV32I (bounded), Gowin netlist proved equal to the RTL, routed design tested, bitstream and silicon trusted, 82 of 82 programs observed correct on the board." width="100%">
 
-**What this does and does not claim.** Every link from a Rattle program to the FPGA is proved, tested or trusted, as the figure labels it, and the whole chain has now run on real hardware. It is **not** one end-to-end proof for every program. For 81 of the 82 programs that ran, there is now also one proof each, from the source text to the gate netlist: [e2e.md](e2e.md). The weakest links are the cross-check between Rattle's RV32I model and the core (tested, not proved), the routed design (simulated, not proved), and the bitstream tools and the chip, which are trusted. The board result is what a person saw on the LED, written down at the time.
+**What this does and does not claim.** Every link from a Rattle program to the FPGA is proved, tested or trusted, as the figure labels it, and the whole chain has now run on real hardware. It is **not** one end-to-end proof for every program. For 81 of the 82 programs that ran, there is now also one proof each, from the source text to the gate netlist: [e2e.md](e2e.md). The weakest links are the cross-check between this project's own RV32I model, written in AnTT, and the core (tested, not proved), the routed design (simulated, not proved), and the bitstream tools and the chip, which are trusted. The board result is what a person saw on the LED, written down at the time.
 
 ## 1. What ran
 
@@ -85,7 +85,7 @@ sim/gowin/bench-run.sh             # the core's C self-test, with evidence saved
 
 ## 6. Limits
 
-- **Not one proof.** See the figure. The link between Rattle's RV32I model and the core is a test of 60,000 random programs with 0 mismatches. The core proof is bounded to 20 to 30 cycles and has three known gaps ([proofs.md](proofs.md)). The routed design is checked by simulation of the M5 build, and the rvcc builds by timing analysis and this board run. `gowin_pack`, openFPGALoader and the silicon are trusted.
+- **Not one proof.** See the figure. The link between this project's RV32I model and the core is a test of 60,000 random programs with 0 mismatches. The core proof is bounded to 20 to 30 cycles and has three known gaps ([proofs.md](proofs.md)). The routed design is checked by simulation of the M5 build, and the rvcc builds by timing analysis and this board run. `gowin_pack`, openFPGALoader and the silicon are trusted.
 - **Observed by eye.** The rvcc results were read from the LED by the person at the bench and written down at once, with the load times. There is no video of the rvcc runs. The core self-test has a photo and a 9 s video. A cropped GIF of that video is in `img/board-run.gif`, and the original stays outside the repository.
 - **The 82 programs are M4's test set:** 42 chosen cases and 40 random expressions. They show the chain works on real hardware. They do not show that every program works.
 - **No UART text yet.** The byte-for-byte serial check waits for the external adapter.

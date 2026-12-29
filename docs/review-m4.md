@@ -11,7 +11,7 @@ Date: 2026-12-23. The reviewer wrote none of this code. Review is against `tasks
    - Suggestion: add `depth : Expr → ℕ` and a lemma `need e ≤ depth e` (a short induction). Then the depth reading is a theorem and not prose.
    - The reviewer's planted bug that raised the limit to 100 was refused, and so was the author's raise to 22. So 21 is tight for this code generator.
 
-2. **NIT: `proofs/spec-twice/.bazelversion` is missing.** The agent could not write it (a Claude Code permission prompt, not KrewKal). `proofs/rattle-rv/.bazelversion` says `9.3.1`. The reviewer's Track B build used `USE_BAZEL_VERSION=9.3.1`. With the box's default Bazel (9.4.0) and no version file, the build also exits 0 (236 s), so this is reproducibility only. Owner: add the one line `9.3.1`.
+2. **NIT: `proofs/spec-twice/.bazelversion` is missing.** The agent could not write it (a Claude Code permission prompt, not the agent policy). `proofs/rattle-rv/.bazelversion` says `9.3.1`. The reviewer's Track B build used `USE_BAZEL_VERSION=9.3.1`. With the box's default Bazel (9.4.0) and no version file, the build also exits 0 (236 s), so this is reproducibility only. Owner: add the one line `9.3.1`.
 
 3. **NIT: the cross-check does not cover traps, decoding of words outside the subset, or addresses above 1 KiB.** `docs/m4.md` section 8 says so, correctly.
    - `gen.py` makes only well-formed, aligned instructions of the subset, so `xstep` treats `Stop` and `Outside` as errors.

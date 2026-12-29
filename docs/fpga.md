@@ -230,7 +230,7 @@ Order:
 
 `rtl/proofchip_core.v` stays frozen unless a finding requires a change. The gate copies only `rtl/*.v`, so files in `rtl/fpga/` do not affect it. Keep them out of `rtl/` itself.
 
-`build/` is not in the task's write scope, but the task puts the bitstream and report in `build/fpga/`. If KrewKal refuses those writes, post the refusal; the owner decides.
+`build/` is not in the task's write scope, but the task puts the bitstream and report in `build/fpga/`. If the agent policy refuses those writes, post the refusal; the owner decides.
 
 ## 12. Results
 

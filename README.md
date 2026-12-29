@@ -38,7 +38,7 @@ This repository follows one question all the way down. Part 1 tested Anthropic's
 
 On 24 December 2026 the proved core ran on a Sipeed Tang Nano 4K (Gowin GW1NSR-4C), powered and loaded over USB-C only:
 
-- **82 of 82 programs compiled by `rvcc` gave the expected value**, checked on the chip itself. Each batch was confirmed by eye on its own and again in one full run. `rvcc` is a compiler written in Rattle, with a proof that its code computes each expression on Rattle's RISC-V model ([M4](docs/m4.md)).
+- **82 of 82 programs compiled by `rvcc` gave the expected value**, checked on the chip itself. Each batch was confirmed by eye on its own and again in one full run. `rvcc` is a compiler written in Rattle, with a proof that its code computes each expression on this project's own RV32I model, written in AnTT ([M4](docs/m4.md)).
 - **A bitstream with one corrupted instruction was caught** both times it was loaded, with error code 1, wrong result.
 - **The core's C self-test passed:** Fibonacci, bubble sort and prime sieve.
 - **The bitstreams are reproducible:** rebuilt after the runs, all five are byte-identical.
@@ -55,14 +55,14 @@ Link by link, every step from the compiled expression to the LED is proved, test
 
 <img src="docs/img/e2e.svg" alt="The end-to-end proof: the source expression's meaning in Verilog, and rvcc's machine code running unchanged on the Gowin gate netlist of the core, joined by one SymbiYosys proof for every input value." width="100%">
 
-The chain above has one tested link at its heart: Rattle's RISC-V model and the core agree on 60,000 random programs, but no theorem joins them. So each program that ran on the board also gets **one proof that goes straight from its source text to the gates**:
+The chain above has one tested link at its heart: this project's own RV32I model, written in AnTT, and the core agree on 60,000 random programs, but no theorem joins them. So each program that ran on the board also gets **one proof that goes straight from its source text to the gates**:
 
 - **The statement.** With memory always ready, for every value of every input, the core runs `rvcc`'s machine code, unchanged, and halts on the right instruction. It stores exactly the value the source expression means, it fetches exactly the expected number of instructions, and it makes no stray store. The proof covers the whole run, not a window of it.
 - **On the gates that ran.** The proof runs on the Gowin gate netlist of the core, which is identical in all five rvcc bitstreams, and on the RTL.
 - **Result: 81 of 82 programs proved on the gate netlist, and 81 of 82 on the RTL, with 0 failures.** Program 041, at 568 instructions, did not finish on this Mac and is not counted.
 - **It bites.** A planted bug in the spec or in the code was rejected 6 times out of 6. A core with one planted shift bug was rejected by 34 of the 41 programs run that use that shift (041 was not run); the other 7 cannot see that bug.
 
-This is a proof for each of these programs, not for every program: a theorem for every expression still needs Rattle's RISC-V model joined to riscv-formal's. Details: [docs/e2e.md](docs/e2e.md).
+This is a proof for each of these programs, not for every program: a theorem for every expression still needs this project's RV32I model joined to riscv-formal's. Details: [docs/e2e.md](docs/e2e.md).
 
 ## Beyond the processor: a pre-trade risk check
 
@@ -73,7 +73,7 @@ The same method on a different kind of hardware: the check that sits between a t
 - **The chip.** `proofchip_core` is a small 32-bit RISC-V processor (RV32I base integer instruction set) in 320 lines of Verilog-2005. It runs C programs compiled with GCC.
 - **The proof.** [riscv-formal](https://github.com/YosysHQ/riscv-formal), the community's formal checker for RISC-V cores, turns the RISC-V specification into 44 checks. A solver searches every input and every reachable state, up to 20 to 30 cycles from reset, for a case where the chip disagrees with the specification. All 44 pass, on macOS, on Linux and in GitHub Actions on every pull request.
 - **The evidence that the proof bites.** We planted five realistic one-line bugs. Three C programs (Fibonacci, bubble sort, a prime sieve) caught 2. The proof caught all 5 and named the broken instruction each time.
-- **Who wrote it.** Claude Opus 5.6, working in Claude Code, wrote the design, the Verilog, the proof setup and an independent review. A human owns the frozen proof contract and is the only one who can merge.
+- **Who wrote it.** Claude Opus 5.6, working in Claude Code, wrote the design, the Verilog, the proof setup and an independent review. The owner is responsible for the frozen proof contract and for merges.
 - **Why.** It is Part 2 of a series. Part 1 evaluated Anthropic's [Rattle](#part-1-rattle), a language whose compiler proves programs down to machine code. Rattle's proofs stop at a model of the chip. Proof chip asks the next question: can the chip itself be proved?
 
 ---
@@ -125,7 +125,7 @@ The core exposes the **RISC-V Formal Interface (RVFI)**: for each instruction it
 
 **Bounds.** These are bounded proofs from reset: instruction checks examine retirements in cycle 20, `reg` in cycle 25, the rest in cycle 30. Within that window the solver covers every program, every memory content and every memory timing.
 
-**The frozen contract.** [`contracts/checks.cfg`](contracts/checks.cfg) and [`contracts/run-proofs.sh`](contracts/run-proofs.sh) define the proof, with riscv-formal pinned to one commit. Only the owner can change them, so nobody, human or agent, can make the gate pass by weakening it. GitHub requires the `proofs` check on every pull request to `main`.
+**The frozen contract.** [`contracts/checks.cfg`](contracts/checks.cfg) and [`contracts/run-proofs.sh`](contracts/run-proofs.sh) define the proof, with riscv-formal pinned to one commit. Changing them is the owner's decision: a policy on the build machine was set to refuse agents' edits to them. GitHub requires the `proofs` check on every pull request to `main`, but it does not require a review for changes to `contracts/`, so any such change has to be read before it is merged.
 
 ---
 
@@ -176,7 +176,7 @@ In a cycle-accurate simulation with random memory stalls, the core ran three fre
 
 ## How Claude Opus 5.6 built it
 
-<img src="docs/img/claude.png" alt="Four Claude Opus 5.6 sessions: architect wrote the design, builder wrote the Verilog, prover set up and ran the proofs, reviewer reviewed independently. The owner holds the frozen contract and the merge." width="100%">
+<img src="docs/img/roles.svg" alt="Four Claude Opus 5.6 sessions: architect wrote the design, builder wrote the Verilog, prover set up and ran the proofs, reviewer reviewed independently. The owner is responsible for the proof contract and for merges." width="100%">
 
 The design, the Verilog, the proof setup, the tests and the review in this repository were written by **Claude Opus 5.6** (`claude-opus-5-6`) in Claude Code. Each role was a separate session with its own instructions, and the sessions coordinated through written posts:
 
@@ -189,7 +189,7 @@ The design, the Verilog, the proof setup, the tests and the review in this repos
 
 What made this work:
 
-- **A contract Claude cannot edit.** The proof definition and the CI workflow are owner-only. Claude's job was to make the chip satisfy the contract and leave the contract alone. Claude could push only to a feature branch; a person merges.
+- **A contract Claude was not allowed to edit.** The proof definition and the CI workflow belong to the owner, and a policy on the build machine was set to refuse agents' edits to them. Claude's job was to make the chip satisfy the contract and leave the contract alone. The building sessions pushed only to a feature branch; merges are made from the owner's account.
 - **Claude checked its own work.** The proof engineer ran mutation and vacuity checks unprompted by any specific bug, and documented three bugs that pass all 44 checks (see [Limits](#limits-and-roadmap)). The architect found a missing section in the owner's own contract before any code was written.
 - **Speed.** In the final run, Claude went from design to a 44/44 proof in 34 minutes, passing on the first proof round, including the review and its fix. Claude Code reported about $4.41 of API-equivalent usage for that run.
 
@@ -238,7 +238,7 @@ Full details: [`docs/design.md`](docs/design.md).
 |---|---|
 | `rtl/` | The processor, `proofchip_core.v`, and its FPGA tops (`rtl/gowin/`, `rtl/fpga/`, `rtl/f2/`) |
 | `proofs/` | RVFI wrapper and the proof sanity checks |
-| `contracts/` | The frozen proof contract: check configuration and gate script (owner-only) |
+| `contracts/` | The frozen proof contract: check configuration and gate script (changes are the owner's decision) |
 | `sim/` | Simulation testbenches, FPGA builds and the board scripts (`sim/gowin/`) |
 | `tests/review/` | Extra properties written by the reviewer |
 | `docs/` | Design, proof status, reviews, one document per milestone, board evidence (`docs/evidence/`) |
@@ -259,7 +259,7 @@ Next:
 
 1. Strengthen the contract with riscv-formal's `bus_*` and illegal-instruction checks.
 2. Run the C program suite in CI next to the proof.
-3. ~~Synthesise for an FPGA board and run the same programs on hardware.~~ Done in [M5b](docs/m5b.md). Next: the byte-for-byte UART report from the board, and a proof that joins Rattle's RV32I model to riscv-formal's.
+3. ~~Synthesise for an FPGA board and run the same programs on hardware.~~ Done in [M5b](docs/m5b.md). Next: the byte-for-byte UART report from the board, and a proof that joins this project's RV32I model to riscv-formal's.
 
 ## Licence
 

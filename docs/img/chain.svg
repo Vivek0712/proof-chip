@@ -22,14 +22,14 @@
     <text x="150" y="211" text-anchor="middle" font-size="14" fill="#5E5D59">82 test programs</text>
     <rect x="270" y="172" width="104" height="30" rx="15" fill="#788C5D"/><text x="322" y="193" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">PROVEN</text>
     <text x="392" y="193" fill="#141413"><tspan font-weight="700">rvcc, a compiler written in Rattle:</tspan> its code computes the expression, proved</text>
-    <text x="392" y="215" font-size="14" fill="#5E5D59">On Rattle's RV32I model (docs/m4.md, A1). Parser tested; the 7-word prologue and epilogue trusted.</text>
+    <text x="392" y="215" font-size="14" fill="#5E5D59">On this project's own RV32I model (docs/m4.md, A1). Parser tested; the 7-word prologue and epilogue trusted.</text>
 
     <!-- 2 -->
     <rect x="60" y="248" width="180" height="58" rx="10" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
     <text x="150" y="275" text-anchor="middle" font-weight="700" fill="#141413">RV32I machine code</text>
     <text x="150" y="295" text-anchor="middle" font-size="14" fill="#5E5D59">rvcc output</text>
     <rect x="270" y="256" width="104" height="30" rx="15" fill="#D97757"/><text x="322" y="277" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">TESTED</text>
-    <text x="392" y="277" fill="#141413"><tspan font-weight="700">Rattle's RV32I model agrees with the core</tspan></text>
+    <text x="392" y="277" fill="#141413"><tspan font-weight="700">The project's RV32I model agrees with the core</tspan></text>
     <text x="392" y="299" font-size="14" fill="#5E5D59">60,000 random programs, 0 mismatches (xcheck, A3). The main gap: no theorem joins the two.</text>
 
     <!-- 3 -->
