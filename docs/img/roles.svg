@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 520" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="#141413">
+  <rect width="1280" height="520" fill="#FAF9F5"/>
+  <text x="60" y="66" font-size="34" font-weight="700">Four Claude Opus 5.6 sessions, one owner</text>
+  <text x="60" y="100" font-size="18" fill="#5E5D59">Each role was a separate Claude Code session with its own instructions.</text>
+  <g font-size="17">
+    <g stroke="#D1CFC5" stroke-width="2" fill="#FFFFFF">
+      <rect x="60" y="136" width="216" height="236" rx="14"/><rect x="296" y="136" width="216" height="236" rx="14"/>
+      <rect x="532" y="136" width="216" height="236" rx="14"/><rect x="768" y="136" width="216" height="236" rx="14"/>
+      <rect x="1004" y="136" width="216" height="236" rx="14" fill="#E4EADB" stroke="#788C5D"/>
+    </g>
+    <g font-size="14" font-weight="700" fill="#B8532F">
+      <text x="80" y="170">1 ARCHITECT</text><text x="316" y="170">2 BUILDER</text><text x="552" y="170">3 PROVER</text><text x="788" y="170">4 REVIEWER</text>
+      <text x="1024" y="170" fill="#4F6138">OWNER</text>
+    </g>
+    <g font-size="21" font-weight="700">
+      <text x="80" y="202">Design</text><text x="316" y="202">Verilog core</text><text x="552" y="202">Proof setup</text><text x="788" y="202">Review</text><text x="1024" y="202">Proof contract</text>
+    </g>
+    <text x="80" y="238">docs/design.md:</text><text x="80" y="264">ports, two-phase</text><text x="80" y="290">FETCH/EXEC,</text><text x="80" y="316">RVFI mapping</text>
+    <text x="316" y="238">proofchip_core.v,</text><text x="316" y="264">320 lines, RV32I</text>
+    <text x="552" y="238">RVFI wrapper,</text><text x="552" y="264">riscv-formal runs,</text><text x="552" y="290">checks for vacuous</text><text x="552" y="316">passes</text>
+    <text x="788" y="238">1 blocking issue,</text><text x="788" y="264">fixed; 8 minor</text><text x="788" y="290">ones</text>
+    <text x="1024" y="238">Decides changes to</text><text x="1024" y="264">contracts/ and CI,</text><text x="1024" y="290">and is responsible</text><text x="1024" y="316">for merges</text>
+  </g>
+  <text x="60" y="424" font-size="19">Final run: 34 minutes, first full pass on the first proof round.</text>
+  <text x="60" y="456" font-size="19" fill="#5E5D59">The architect also found a missing section in the owner's contract, which the owner fixed.</text>
+</svg>
