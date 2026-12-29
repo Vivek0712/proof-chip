@@ -1,6 +1,6 @@
 # Contracts (owner-only)
 
-These files define what "proved" means for proof-chip. Agents cannot change them (KrewKal policy rule `frozen-contracts-and-ci`, CODEOWNERS, and the required CI check).
+These files define what "proved" means for proof-chip. Changing them is the owner's decision. During the build, a policy on the build machine refused agents' edits to them. GitHub requires the `proofs` check on every pull request; `CODEOWNERS` names the owner, but GitHub does not require that review, so read any change here before merging it.
 
 | File | What it fixes |
 |---|---|

@@ -67,7 +67,7 @@ Three more injected bugs **pass all 44 checks**. They mark real gaps:
 | ECALL runs as a no-op | No check covers illegal or SYSTEM instructions (`ill` has no depth) |
 | FENCE traps | riscv-formal generates no `insn_fence` check |
 
-Closing the first two needs a change to `contracts/checks.cfg`, which only the owner can make. Until then these areas rest on review and on the directed simulation in `sim/tb_core.v`, which is not exhaustive.
+Closing the first two needs a change to `contracts/checks.cfg`, which is the owner's decision. Until then these areas rest on review and on the directed simulation in `sim/tb_core.v`, which is not exhaustive.
 
 Other limits:
 

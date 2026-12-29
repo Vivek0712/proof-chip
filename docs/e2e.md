@@ -2,7 +2,7 @@
 
 Status: **81 of the 82 board programs proved end to end, on the RTL and on the Gowin gate netlist; 041 open (section 3).** Run on 24 December 2026.
 
-M4 and M5b join a Rattle program to the FPGA link by link ([m5b.md](m5b.md), figure). The weakest link there is a test: Rattle's RV32I model and the core agree on 60,000 random programs, but no theorem joins them. This document adds what that chain lacks for 81 of the 82 programs that ran on the board: **one proof per program that goes straight from the source text to the core's gates**, with no ISA model in between.
+M4 and M5b join a Rattle program to the FPGA link by link ([m5b.md](m5b.md), figure). The weakest link there is a test: this project's own RV32I model, written in AnTT, and the core agree on 60,000 random programs, but no theorem joins them. This document adds what that chain lacks for 81 of the 82 programs that ran on the board: **one proof per program that goes straight from the source text to the core's gates**, with no ISA model in between.
 
 <img src="img/e2e.svg" alt="The end-to-end proof: the source expression is turned into its meaning in Verilog by gen.py; rvcc's machine code runs unchanged on the Gowin gate netlist of the core; SymbiYosys proves, for every input value, that RESULT equals the meaning, the core halts on the EBREAK at the right address, with the exact instruction count and no stray store." width="100%">
 
@@ -49,7 +49,7 @@ Per-program results: [`evidence/e2e/rtl.txt`](evidence/e2e/rtl.txt), [`evidence/
 
 ## 4. What it adds, and what is still trusted
 
-**Added.** For the 81 proved programs, the result no longer depends on the cross-check between Rattle's RV32I model and the core (link A3), on the bounded riscv-formal proof or its three gaps, or on the netlist equivalence proof P1 (the gate runs prove the netlist directly). The trusted 7-word prologue and epilogue are now inside the proof, because they are part of the image.
+**Added.** For the 81 proved programs, the result no longer depends on the cross-check between this project's RV32I model and the core (link A3), on the bounded riscv-formal proof or its three gaps, or on the netlist equivalence proof P1 (the gate runs prove the netlist directly). The trusted 7-word prologue and epilogue are now inside the proof, because they are part of the image.
 
 **Still trusted or not covered:**
 
@@ -58,7 +58,7 @@ Per-program results: [`evidence/e2e/rtl.txt`](evidence/e2e/rtl.txt), [`evidence/
 - The meaning of the gate netlist: the extraction of the core by `proofs/equiv-gowin/equiv-core.sh`, and the Gowin cell and block-RAM simulation models (`cells.v`, `bsram_models.v`) it uses, as in P1.
 - Place and route, the bitstream, the loader and the silicon, as in [m5b.md](m5b.md).
 - The `--stall` mode of `run.sh` (both ready signals free in every cycle) exists, but it has not been run for this record.
-- **It covers these programs only.** A proof for *every* expression still needs a theorem that joins Rattle's RV32I model to riscv-formal's. That is research, and it is the next step. Here the compiler proof (A1) covers every expression with `need e ≤ 21`, on Rattle's RV32I model, and this proof covers each program that ran. The two meet on the 81 proved programs.
+- **It covers these programs only.** A proof for *every* expression still needs a theorem that joins this project's RV32I model to riscv-formal's. That is research, and it is the next step. Here the compiler proof (A1) covers every expression with `need e ≤ 21`, on this project's RV32I model, and this proof covers each program that ran. The two meet on the 81 proved programs.
 
 ## 5. Reproduce
 
